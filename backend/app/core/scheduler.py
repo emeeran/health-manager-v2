@@ -86,6 +86,12 @@ def start_scheduler() -> AsyncIOScheduler | None:
         seconds=settings.REMINDER_POLL_SECONDS,
         id="process_reminders",
     )
+    _scheduler.add_job(
+        jobs.notify_upcoming_appointments,
+        "interval",
+        minutes=15,
+        id="notify_upcoming_appointments",
+    )
     _scheduler.add_job(jobs.prune_tokens, "interval", hours=24, id="prune_tokens")
     _scheduler.add_job(jobs.check_refill_alerts, "interval", hours=24, id="check_refill_alerts")
     _scheduler.add_job(

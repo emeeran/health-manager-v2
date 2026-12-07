@@ -28,13 +28,15 @@ ends until superseded.
 
 Kept: members, records/visits + attachments, providers, conditions,
 allergies, medications + dosing/adherence, labs, vitals, reminders (as
-in-app notifications), notifications, dashboard, search, backup/restore,
-scheduler. Removed: AI (extraction, chat, RAG, reports, audit, crawlers),
+in-app notifications), notifications, dashboard, search, backup/restore
+(instance admin = first registered account), scheduler. Added:
+appointments (`/members/{id}/appointments`, `/appointments/upcoming`,
+day-before notification job). Removed: AI (extraction, chat, RAG, reports, audit, crawlers),
 2FA, share links, web push, Redis rate limiting, security audit log,
 household invitations/roles, insurance, growth, immunizations/vaccinations,
 preventive care, symptoms, voice memos, FHIR/Apple Health import, Jan
-Aushadhi, desktop shell and packaging. Tables from removed features stay in
-existing databases (unused); migrations are unchanged.
+Aushadhi, desktop shell and packaging. Migration `fa1b2c3d4e5f` drops their
+tables/columns; earlier migrations are unchanged.
 
 ## Phases
 

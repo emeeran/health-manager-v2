@@ -1,5 +1,6 @@
 import { Cake, Droplets, HeartPulse, UserRound } from "lucide-react";
 import { CareTeamSection } from "./care-team-section";
+import AppointmentsSection from "../appointments/appointments-section";
 import RemindersSection from "../reminders/reminders-section";
 import type { Member } from "../../lib/types/member";
 
@@ -14,7 +15,7 @@ function ageFrom(birthDate: string | null): number | null {
   return age >= 0 ? age : null;
 }
 
-/** Overview tab: member summary card + reminders/care team. */
+/** Overview tab: member summary card + appointments/reminders/care team. */
 export function OverviewTab({ member }: { member?: Member }) {
   const age = ageFrom(member?.birth_date ?? null);
 
@@ -46,6 +47,7 @@ export function OverviewTab({ member }: { member?: Member }) {
 
       {member && (
         <>
+          <AppointmentsSection memberId={member.id} />
           <RemindersSection memberId={member.id} />
           <CareTeamSection memberId={member.id} />
         </>

@@ -1,4 +1,5 @@
 from app.models.allergy import Allergy, Severity
+from app.models.appointment import Appointment, AppointmentStatus
 from app.models.attachment import Attachment
 from app.models.base import Relationship
 from app.models.condition import ConditionEpisode, ConditionStatus
@@ -19,6 +20,8 @@ from app.models.vital import GlucoseContext, VitalMeasurement, VitalType
 
 __all__ = [
     "Allergy",
+    "Appointment",
+    "AppointmentStatus",
     "Attachment",
     "HouseholdMember",
     "HouseholdRole",

@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.database import create_tables
 from app.routers import (
     adherence,
+    appointments,
     allergies,
     attachments,
     auth,
@@ -101,6 +102,8 @@ def create_app() -> FastAPI:
     app.include_router(medications.router, prefix="/api/v1")
     app.include_router(adherence.router, prefix="/api/v1")
     app.include_router(reminders.router, prefix="/api/v1")
+    app.include_router(appointments.router, prefix="/api/v1")
+    app.include_router(appointments.upcoming_router, prefix="/api/v1")
     app.include_router(reference_ranges.router, prefix="/api/v1")
     app.include_router(backup.router, prefix="/api/v1")
 

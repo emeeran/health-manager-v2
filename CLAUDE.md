@@ -20,5 +20,5 @@ cd backend && uv run ruff check --fix .  # lint
 - Tests set env vars in `tests/conftest.py` BEFORE importing `app.main`.
 - Feature branches only; conventional commits; no AI co-author trailers.
 - Scope is deliberately minimal (conditions, visits, labs, prescriptions,
-  reminders). No AI, desktop shell or packaging — don't reintroduce them
+  appointments, reminders). No AI, desktop shell or packaging — don't reintroduce them
   without asking.

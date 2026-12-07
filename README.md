@@ -2,7 +2,8 @@
 
 Self-hosted, privacy-first health record manager for you and your family:
 chronic conditions, doctor visits, lab results, prescriptions with a dosing
-engine, vitals trends, and reminders.
+engine, vitals trends, appointments (with a day-before notification), and
+reminders.
 
 ## Stack
 
@@ -29,6 +30,12 @@ cd backend && uv sync && cd ../frontend && npm ci
 
 `SECRET_KEY` signs sessions; `ENCRYPTION_KEY` encrypts PHI at rest — they
 are independent on purpose and both must be set.
+
+## Accounts
+
+The first account registered on an instance is its admin: only the admin
+can create, download or restore backups (archives hold every household's
+data). Family members are profiles under an account, not separate logins.
 
 ## Backup & restore
 

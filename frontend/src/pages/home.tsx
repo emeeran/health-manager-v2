@@ -7,6 +7,7 @@ import {
   QuickActions,
 } from "../components/home/dashboard-cards";
 import { ActivityFeed } from "../components/home/activity-feed";
+import { UpcomingAppointments } from "../components/home/upcoming-appointments";
 import { getDashboardSummary } from "../lib/api/dashboard";
 import { listMembers } from "../lib/api/members";
 import type { DashboardSummary } from "../lib/types/dashboard";
@@ -78,6 +79,8 @@ export default function Home() {
       <QuickActions firstMemberId={firstMemberId} />
 
       <AlertStrip alerts={alerts} />
+
+      <UpcomingAppointments />
 
       <FamilyStrip members={activeMembers} />
 

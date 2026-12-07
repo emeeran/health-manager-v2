@@ -65,6 +65,44 @@ async def process_reminders() -> int:
     return fired
 
 
+async def notify_upcoming_appointments() -> int:
+    """Create one in-app notification per scheduled appointment in the next
+    24 hours. Idempotent: ``notified_at`` marks the ones already announced."""
+    from app.models import Appointment, FamilyMember
+    from app.services.notifications import create_notification
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    horizon = now + timedelta(hours=24)
+    created = 0
+    async with SessionLocal() as db:
+        rows = (
+            await db.execute(
+                select(Appointment, FamilyMember)
+                .join(FamilyMember, FamilyMember.id == Appointment.member_id)
+                .where(
+                    Appointment.status == "scheduled",
+                    Appointment.notified_at.is_(None),
+                    Appointment.scheduled_at >= now,
+                    Appointment.scheduled_at <= horizon,
+                )
+            )
+        ).all()
+        for appointment, member in rows:
+            when = appointment.scheduled_at.strftime("%d %b %H:%M UTC")
+            create_notification(
+                db,
+                household_id=member.household_id,
+                title=f"Appointment: {appointment.title}",
+                body=f"{member.name} — {when}",
+            )
+            appointment.notified_at = now
+            created += 1
+        await db.commit()
+    if created:
+        logger.info("notify_upcoming_appointments: created %s", created)
+    return created
+
+
 async def prune_tokens() -> int:
     """Delete refresh tokens expired more than a day ago."""
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1)
