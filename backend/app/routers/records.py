@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, get_household_membership, get_scoped_member
+from app.core.deps import get_current_user, get_scoped_member
 from app.models import Attachment, HealthRecord, RecordType, User
 from app.schemas.filename_check import (
     FilenameCheckRequest,
@@ -36,21 +36,6 @@ from app.services.visit_link import apply_visit_autofill, find_linked_visit
 
 router = APIRouter(prefix="/members/{member_id}/records", tags=["records"])
 
-# Confidentiality ceilings (Phase 10, v1's confidentiality semantics):
-# which levels each household role may READ. Mutation is already blocked
-# for viewers by the role-gate middleware.
-_VISIBLE_LEVELS: dict[str, tuple[str, ...]] = {
-    "admin": ("household", "caregiver", "private"),
-    "member": ("household", "caregiver"),
-    "viewer": ("household",),
-}
-
-
-async def _visible_levels(user: User, db: AsyncSession) -> tuple[str, ...]:
-    _, role = await get_household_membership(user, db)
-    return _VISIBLE_LEVELS.get(role, ("household",))
-
-
 def _to_response(record: HealthRecord, provider_name: str | None = None) -> RecordResponse:
     from app.schemas.record import AttachmentResponse
 
@@ -70,7 +55,6 @@ def _to_response(record: HealthRecord, provider_name: str | None = None) -> Reco
         provider_name=provider_name,
         tags=[t for t in (record.tags or "").split(",") if t],
         is_deleted=record.is_deleted,
-        confidentiality_level=record.confidentiality_level,
         content_hash=record.content_hash,
         merged_into_id=record.merged_into_id,
         created_at=record.created_at,
@@ -126,9 +110,6 @@ async def list_records(
 ) -> list[RecordResponse]:
     await get_scoped_member(member_id, user, db)
     conditions = [HealthRecord.member_id == member_id, HealthRecord.is_deleted.is_(False)]
-    levels = await _visible_levels(user, db)
-    if len(levels) < 3:  # admin sees everything; others hit the ceiling
-        conditions.append(HealthRecord.confidentiality_level.in_(levels))
     if record_type:
         conditions.append(HealthRecord.record_type == record_type.value)
     rows = await db.scalars(
@@ -171,7 +152,6 @@ async def create_record(
         doctor_name=body.doctor_name,
         provider_id=body.provider_id,
         tags=",".join(body.tags),
-        confidentiality_level=body.confidentiality_level,
         content_hash=(
             compute_content_hash(body.record_type.value, body.record_date, clinical)
             if clinical
@@ -204,15 +184,11 @@ async def _require_scoped(
     allow_deleted: bool = False,
 ) -> HealthRecord:
     """404 unless the record exists, belongs to the member, is live (unless
-    ``allow_deleted`` — merge re-runs on soft-deleted duplicates are valid),
-    and sits at or below the caller's confidentiality ceiling. 404 rather
-    than 403 above the ceiling: existence itself is information a lower
-    role must not get."""
+    ``allow_deleted`` — merge re-runs on soft-deleted duplicates are valid)."""
     if (
         record is None
         or record.member_id != member_id
         or (record.is_deleted and not allow_deleted)
-        or record.confidentiality_level not in await _visible_levels(user, db)
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
     return record
@@ -294,8 +270,7 @@ async def delete_many_records(
     """Soft-delete a batch of the member's records in one call.
 
     Ids that don't resolve to a visible record of this member (wrong
-    household, already deleted, or above the caller's confidentiality
-    ceiling) are reported back instead of failing the whole batch.
+    household or already deleted) are reported back instead of failing the whole batch.
     """
     await get_scoped_member(member_id, user, db)
     unique_ids = list(dict.fromkeys(body.record_ids))
@@ -304,7 +279,6 @@ async def delete_many_records(
             HealthRecord.member_id == member_id,
             HealthRecord.id.in_(unique_ids),
             HealthRecord.is_deleted.is_(False),
-            HealthRecord.confidentiality_level.in_(await _visible_levels(user, db)),
         )
     )
     records = list(rows)

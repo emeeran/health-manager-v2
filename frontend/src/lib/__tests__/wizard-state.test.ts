@@ -67,7 +67,6 @@ describe("buildRecordPayload", () => {
     expect(payload.tags).toBeUndefined();
     expect(payload.record_time).toBeUndefined();
     expect(payload.provider_id).toBeUndefined();
-    expect(payload.confidentiality_level).toBeUndefined();
   });
 
   it("joins reason + note into the summary and sends investigations", () => {

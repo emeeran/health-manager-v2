@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import useSWR from "swr";
 import { ClinicalDataView } from "../components/records/clinical-data-view";
-import { ConfidentialityBadge } from "../components/records/confidentiality";
 import { RecordAttachments } from "../components/records/record-attachments";
 import { TrackPrescriptionMeds } from "../components/records/track-prescription-meds";
 import { deleteRecord } from "../lib/api/records";
@@ -91,7 +90,6 @@ export default function RecordDetail() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight">{label}</h1>
-              <ConfidentialityBadge level={record.confidentiality_level} />
             </div>
             <p className="text-sm text-muted-foreground">
               {record.record_date}

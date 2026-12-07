@@ -33,8 +33,8 @@ export function MemberEditDialog({
     member.emergency_contact_phone ?? "",
   );
   const [notes, setNotes] = useState(member.notes ?? "");
-  const [webFactcheckConsent, setWebFactcheckConsent] = useState(
-    member.web_factcheck_consent ?? false,
+  const [currentMedications, setCurrentMedications] = useState(
+    member.current_medications ?? "",
   );
 
   // Escape closes the dialog (routed through the global overlay stack).
@@ -65,7 +65,7 @@ export function MemberEditDialog({
         medical_history: medicalHistory || null,
         family_medical_history: familyMedicalHistory || null,
         notes: notes || null,
-        web_factcheck_consent: webFactcheckConsent,
+        current_medications: currentMedications || null,
       });
       onSaved(saved);
     } catch (err) {
@@ -201,21 +201,17 @@ export function MemberEditDialog({
               className={INPUT_CLASS}
             />
           </label>
-          <label className="flex items-start gap-2 text-sm sm:col-span-2">
-            <input
-              type="checkbox"
-              checked={webFactcheckConsent}
-              onChange={(e) => setWebFactcheckConsent(e.target.checked)}
-              className="mt-1"
-            />
-            <span>
-              <span className="font-medium">Allow external fact-checking</span>
-              <span className="block text-xs font-normal text-muted-foreground">
-                Lets the audit agent search a self-hosted SearXNG instance for
-                guideline checks. Queries are redacted in code: no names, dates,
-                or identifiers are sent. Off unless you opt in.
-              </span>
+          <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
+            Current medications{" "}
+            <span className="font-normal text-muted-foreground">
+              (incl. OTC / supplements not tracked as prescriptions)
             </span>
+            <textarea
+              rows={3}
+              value={currentMedications}
+              onChange={(e) => setCurrentMedications(e.target.value)}
+              className={INPUT_CLASS}
+            />
           </label>
         </div>
         {error && (

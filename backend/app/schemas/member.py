@@ -13,8 +13,6 @@ class MemberCreate(BaseModel):
     birth_date: date | None = None
     # male | female | other — selects the CDC growth-table series.
     sex: str | None = Field(default=None, pattern="^(male|female|other)$")
-    cloud_ai_consent: bool = True
-    web_factcheck_consent: bool = False
     notes: str | None = Field(default=None, max_length=2000)
     phone: str | None = Field(default=None, max_length=40)
     address: str | None = Field(default=None, max_length=500)
@@ -30,8 +28,6 @@ class MemberUpdate(BaseModel):
     relationship: Relationship | None = None
     birth_date: date | None = None
     sex: str | None = Field(default=None, pattern="^(male|female|other)$")
-    cloud_ai_consent: bool | None = None
-    web_factcheck_consent: bool | None = None
     notes: str | None = Field(default=None, max_length=2000)
     phone: str | None = Field(default=None, max_length=40)
     address: str | None = Field(default=None, max_length=500)
@@ -50,8 +46,6 @@ class MemberResponse(BaseModel):
     relationship: str
     birth_date: date | None
     sex: str | None = None
-    cloud_ai_consent: bool
-    web_factcheck_consent: bool
     notes: str | None
     phone: str | None = None
     address: str | None = None

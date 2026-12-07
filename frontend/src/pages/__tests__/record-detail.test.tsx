@@ -35,7 +35,6 @@ function recordFixture(overrides: Partial<HealthRecord> = {}): HealthRecord {
     provider_id: null,
     provider_name: null,
     tags: [],
-    confidentiality_level: "household",
     attachments: [],
     is_deleted: false,
     created_at: "2026-11-01T00:00:00Z",

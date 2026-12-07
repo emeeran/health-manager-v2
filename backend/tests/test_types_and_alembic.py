@@ -84,3 +84,55 @@ async def test_alembic_upgrade_head_is_idempotent():
             "condition_episodes",
         }
         assert expected <= tables
+
+
+async def test_debloat_migration_drops_removed_features():
+    """fa1b2c3d4e5f removes tables/columns of removed features from a DB at
+    the previous head and strips AI keys from household settings."""
+    import json
+    import sqlite3
+    import uuid
+
+    from alembic import command
+    from alembic.config import Config
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db_path = os.path.join(tmp, "debloat.db")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cfg = Config(os.path.join(root, "alembic.ini"))
+        cfg.set_main_option("script_location", os.path.join(root, "alembic"))
+        cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
+        command.upgrade(cfg, "e8f9a0b1c2d3")
+
+        conn = sqlite3.connect(db_path)
+        cols = lambda t: {r[1] for r in conn.execute(f'pragma table_info("{t}")')}  # noqa: E731
+        assert "totp_enabled" in cols("users")
+        assert "confidentiality_level" in cols("health_records")
+        hid = uuid.uuid4().hex
+        settings = {
+            "primary_provider": "auto",
+            "providers": [],
+            "order": [],
+            "backup_schedule": "weekly",
+        }
+        conn.execute(
+            "INSERT INTO households (id, name, primary_user_id, settings_json)"
+            " VALUES (?, ?, ?, ?)",
+            (hid, "H", uuid.uuid4().hex, json.dumps(settings)),
+        )
+        conn.commit()
+        conn.close()
+
+        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "head")  # idempotent
+
+        conn = sqlite3.connect(db_path)
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for gone in ("verifications", "share_links", "app_secrets", "crawler_drugs", "vaccinations"):
+            assert gone not in tables
+        assert not {"totp_secret", "totp_enabled", "backup_codes"} & cols("users")
+        assert not {"cloud_ai_consent", "web_factcheck_consent"} & cols("family_members")
+        assert "confidentiality_level" not in cols("health_records")
+        (raw,) = conn.execute("SELECT settings_json FROM households WHERE id = ?", (hid,)).fetchone()
+        assert json.loads(raw) == {"backup_schedule": "weekly"}
+        conn.close()

@@ -1,6 +1,5 @@
 import type { Attachment } from "./attachment";
 
-export type ConfidentialityLevel = "household" | "caregiver" | "private";
 
 export const RECORD_TYPES = [
   "doctor_visit",
@@ -29,7 +28,6 @@ export interface HealthRecord {
   provider_name: string | null;
   tags: string[];
   /** household | caregiver | private — role-ceiling enforced at read time. */
-  confidentiality_level?: ConfidentialityLevel | null;
   is_deleted: boolean;
   created_at: string;
   attachments: Attachment[];
@@ -48,7 +46,6 @@ export interface RecordCreate {
   doctor_name?: string;
   provider_id?: string;
   tags?: string[];
-  confidentiality_level?: ConfidentialityLevel;
 }
 
 export interface RecordListParams {

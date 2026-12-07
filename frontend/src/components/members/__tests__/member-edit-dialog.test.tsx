@@ -128,21 +128,21 @@ describe("MemberEditDialog", () => {
     expect(body.family_medical_history).toBeNull();
   });
 
-  it("sends the web fact-check consent toggle", async () => {
+  it("edits the free-text current medications list", async () => {
     vi.mocked(updateMember).mockResolvedValue({
       ...MEMBER,
-      web_factcheck_consent: true,
+      current_medications: "Vitamin D 1000 IU",
     });
     renderDialog();
 
-    const toggle = screen.getByLabelText(/allow external fact-checking/i);
-    expect(toggle).not.toBeChecked();
-    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText(/current medications/i), {
+      target: { value: "Vitamin D 1000 IU" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
     await waitFor(() => expect(updateMember).toHaveBeenCalled());
-    expect(
-      vi.mocked(updateMember).mock.calls[0][1].web_factcheck_consent,
-    ).toBe(true);
+    expect(vi.mocked(updateMember).mock.calls[0][1].current_medications).toBe(
+      "Vitamin D 1000 IU",
+    );
   });
 });

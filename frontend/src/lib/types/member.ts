@@ -15,8 +15,6 @@ export interface Member {
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
   notes: string | null;
-  /** Explicit opt-in for the audit agent's external fact-checking. */
-  web_factcheck_consent?: boolean;
   created_at: string;
 }
 
@@ -44,7 +42,6 @@ export interface MemberUpdate {
   emergency_contact_name?: string | null;
   emergency_contact_phone?: string | null;
   notes?: string | null;
-  web_factcheck_consent?: boolean;
 }
 
 export const RELATIONSHIPS = [

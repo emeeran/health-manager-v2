@@ -45,8 +45,6 @@ class HealthRecord(Base):
     condition_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("condition_episodes.id"), nullable=True
     )
-    # household | caregiver | private — role-ceiling enforced at read time.
-    confidentiality_level: Mapped[str] = mapped_column(String(16), default="household", index=True)
     # Plaintext SHA-256 of record content for duplicate detection (Phase 10).
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # Set when this record was merged away into another one (dedup/merge).

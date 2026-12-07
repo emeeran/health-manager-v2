@@ -34,17 +34,15 @@ async def find_linked_visit(
         return None
     window_start = record_date - timedelta(days=VISIT_LINK_DAYS)
     window_end = record_date + timedelta(days=VISIT_LINK_DAYS)
-    candidates = list(
-        await db.scalars(
-            select(HealthRecord).where(
-                HealthRecord.member_id == member_id,
-                HealthRecord.record_type == "doctor_visit",
-                HealthRecord.is_deleted.is_(False),
-                HealthRecord.record_date.between(window_start, window_end),
-                HealthRecord.id != exclude_id if exclude_id else True,
-            )
-        )
+    query = select(HealthRecord).where(
+        HealthRecord.member_id == member_id,
+        HealthRecord.record_type == "doctor_visit",
+        HealthRecord.is_deleted.is_(False),
+        HealthRecord.record_date.between(window_start, window_end),
     )
+    if exclude_id:
+        query = query.where(HealthRecord.id != exclude_id)
+    candidates = list(await db.scalars(query))
     if not candidates:
         return None
     return min(candidates, key=lambda r: abs((r.record_date - record_date).days))

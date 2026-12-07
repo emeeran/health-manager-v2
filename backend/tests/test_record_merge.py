@@ -1,9 +1,7 @@
-"""Phase 10: record dedup/merge + confidentiality ceilings.
+"""Record dedup/merge.
 
 Merge invariant: idempotent — re-merging an already-merged duplicate into
 the same primary is a 200 no-op; merging into a different primary is 409.
-Confidentiality: private → admin only, caregiver → admin+member,
-household → everyone; hidden records 404 (existence is information).
 """
 
 import uuid
@@ -24,7 +22,6 @@ async def _create_record(
     clinical: dict | None = None,
     summary: str = "Note",
     record_type: str = "doctor_visit",
-    confidentiality: str | None = None,
     record_date: str = "2026-05-01",
 ) -> dict:
     payload: dict = {
@@ -34,8 +31,6 @@ async def _create_record(
     }
     if clinical is not None:
         payload["clinical_data"] = clinical
-    if confidentiality:
-        payload["confidentiality_level"] = confidentiality
     resp = await client.post(f"/api/v1/members/{member_id}/records", json=payload)
     assert resp.status_code == 201, resp.text
     return resp.json()
@@ -215,9 +210,6 @@ async def test_merge_rejects_self_and_missing(auth_client):
         json={"duplicate_of_id": str(uuid.uuid4())},
     )
     assert missing.status_code == 404
-
-
-# ── confidentiality ───────────────────────────────────────────────────
 
 
 def test_content_hash_ignores_consolidated_report():

@@ -27,6 +27,15 @@ os.environ.setdefault("RATE_LIMIT_AUTH", "1000000")
 _dbfile = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_dbfile.name}")
 
+# Run from a throwaway working directory. The app resolves data/backups,
+# data/attachments, data/staging, data/.restore-request and the scheduler
+# lock relative to the CWD, and several jobs under test delete files there —
+# from backend/ that would be the developer's real data. This also keeps the
+# developer's backend/.env out of the test settings.
+_workdir = tempfile.mkdtemp(prefix="hmv2-tests-")
+os.chdir(_workdir)
+os.environ["STORAGE_PATH"] = os.path.join(_workdir, "data", "attachments")
+
 import httpx  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker  # noqa: E402

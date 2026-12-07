@@ -21,14 +21,8 @@ class FamilyMember(Base):
     name: Mapped[str] = mapped_column(String(120))
     relationship: Mapped[str] = mapped_column(String(16), default=Relationship.SELF.value)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    # male | female | other — drives CDC growth-table sex selection.
+    # male | female | other.
     sex: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    # False forces local-only AI for this member: PHI never egresses.
-    cloud_ai_consent: Mapped[bool] = mapped_column(default=True)
-    # Explicit opt-in for the audit agent's external fact-checking. The
-    # query is redacted in code; default False so nothing leaves the box
-    # without a recorded consent decision.
-    web_factcheck_consent: Mapped[bool] = mapped_column(default=False)
     notes: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     # Phase 9 people breadth — contact/ICE fields (PHI, encrypted at rest).
     phone: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
@@ -36,8 +30,7 @@ class FamilyMember(Base):
     medical_history: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     family_medical_history: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     # Free-text list of medicines the member is currently on — may include
-    # OTC/supplements not tracked as Medication rows. Refreshed from the
-    # "update current medications?" prompt when a prescription is filed.
+    # OTC/supplements not tracked as Medication rows.
     current_medications: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     blood_group: Mapped[str | None] = mapped_column(String(8), nullable=True)
     emergency_contact_name: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)

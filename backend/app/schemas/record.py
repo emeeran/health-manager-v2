@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, time
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -9,7 +9,6 @@ from app.schemas._datetime import UTCDateTime
 
 # household | caregiver | private — role ceiling enforced at read time:
 # private → admins only, caregiver → admins + members, household → all.
-ConfidentialityLevel = Literal["household", "caregiver", "private"]
 
 
 class RecordCreate(BaseModel):
@@ -24,7 +23,6 @@ class RecordCreate(BaseModel):
     doctor_name: str | None = Field(default=None, max_length=200)
     provider_id: uuid.UUID | None = None
     tags: list[str] = Field(default_factory=list, max_length=20)
-    confidentiality_level: ConfidentialityLevel = "household"
 
 
 class RecordUpdate(BaseModel):
@@ -39,7 +37,6 @@ class RecordUpdate(BaseModel):
     doctor_name: str | None = Field(default=None, max_length=200)
     provider_id: uuid.UUID | None = None
     tags: list[str] | None = None
-    confidentiality_level: ConfidentialityLevel | None = None
 
 
 class RecordMergeRequest(BaseModel):
@@ -56,8 +53,8 @@ class RecordBulkDeleteRequest(BaseModel):
 
 class RecordBulkDeleteResponse(BaseModel):
     deleted: int
-    # Ids that didn't match a visible record of this member (wrong household,
-    # already deleted, or above the caller's confidentiality ceiling).
+    # Ids that didn't match a live record of this member (wrong household
+    # or already deleted).
     not_found: list[uuid.UUID] = Field(default_factory=list)
 
 
@@ -89,7 +86,6 @@ class RecordResponse(BaseModel):
     provider_name: str | None = None
     tags: list[str]
     is_deleted: bool
-    confidentiality_level: str = "household"
     # Plaintext SHA-256 of the clinical payload (dedup/merge, Phase 10)…
     content_hash: str | None = None
     # …and set when this record was merged away into another one.

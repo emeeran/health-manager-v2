@@ -17,7 +17,6 @@ import {
   type HealthRecord,
   type RecordType,
 } from "../../lib/types/record";
-import { ConfidentialityBadge } from "../records/confidentiality";
 import { errorMessage } from "../../lib/utils";
 
 interface DateGroup {
@@ -343,9 +342,6 @@ function RecordsTimeline({
                       <span className="text-sm font-medium">
                         {recordTypeMeta(record.record_type).label}
                       </span>
-                      <ConfidentialityBadge
-                        level={record.confidentiality_level}
-                      />
                       {record.record_time && (
                         <span className="text-xs text-muted-foreground">
                           {record.record_time.slice(0, 5)}
