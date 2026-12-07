@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_registration_open
+from app.core.deps import get_current_user, registration_open, require_registration_open
 from app.core.security import (
     create_access_token,
     hash_password,
@@ -77,6 +77,12 @@ async def _issue(response: Response, user: User, db: AsyncSession) -> AuthRespon
     await db.commit()
     _set_cookies(response, access, refresh_value)
     return AuthResponse.model_validate(user)
+
+
+@router.get("/registration")
+async def registration_status(db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    """Public: lets the login page hide the Register link when closed."""
+    return {"open": await registration_open(db)}
 
 
 @router.post("/register", response_model=AuthResponse)

@@ -16,10 +16,26 @@ export function updateBackupSchedule(
   });
 }
 
-export function createBackup(): Promise<{ filename: string }> {
-  return apiRequest<{ filename: string }>("/backup/create", {
+export function createBackup(): Promise<{
+  filename: string;
+  copied: boolean;
+}> {
+  return apiRequest<{ filename: string; copied: boolean }>("/backup/create", {
     method: "POST",
   });
+}
+
+/** Off-machine copy target (BACKUP_COPY_DIR) and the last copy's outcome. */
+export interface BackupCopyStatus {
+  copy_dir: string | null;
+  last_copy_at: string | null;
+  last_copy_archive: string | null;
+  last_copy_error: string | null;
+  last_copy_error_at: string | null;
+}
+
+export function getBackupCopyStatus(): Promise<BackupCopyStatus> {
+  return apiRequest<BackupCopyStatus>("/backup/copy-status");
 }
 
 /** Direct download URL (Content-Disposition: attachment, cookies sent). */

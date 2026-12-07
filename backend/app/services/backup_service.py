@@ -13,6 +13,7 @@ exercised by its own test with env overrides.
 
 import io
 import logging
+import re
 import sqlite3
 import tarfile
 import tempfile
@@ -180,6 +181,35 @@ def prune_old_archives(days: int = RETENTION_DAYS) -> int:
             except OSError:
                 logging.getLogger(__name__).warning("Could not delete old backup: %s", entry.path)
     return deleted
+
+
+def copy_offsite(archive: Path) -> None:
+    """Copy *archive* into BACKUP_COPY_DIR (if configured) and prune copies
+    there past the retention window. Raises OSError on any failure; the
+    copy is written under a temp name and renamed so a half-written file
+    never looks like a valid backup."""
+    import os
+    import shutil
+    import time
+
+    settings = get_settings()
+    if not settings.BACKUP_COPY_DIR:
+        return
+    target = Path(settings.BACKUP_COPY_DIR).expanduser()
+    if not target.is_dir():
+        raise OSError(f"Backup copy folder not found: {target}")
+    partial = target / f".{archive.name}.partial"
+    shutil.copyfile(archive, partial)
+    os.replace(partial, target / archive.name)
+
+    cutoff = time.time() - settings.BACKUP_RETENTION_DAYS * 86400
+    for entry in os.scandir(target):
+        if (
+            entry.is_file()
+            and re.fullmatch(ARCHIVE_NAME_PATTERN, entry.name)
+            and entry.stat().st_mtime < cutoff
+        ):
+            os.remove(entry.path)
 
 
 def extract_archive(tar_bytes: bytes, dest_dir: Path) -> list[Path]:

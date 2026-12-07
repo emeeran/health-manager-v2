@@ -70,13 +70,24 @@ async def get_scoped_member(member_id: uuid.UUID, user: User, db: AsyncSession):
     return member
 
 
-def require_registration_open():
-    from fastapi import HTTPException, status
+async def registration_open(db: AsyncSession) -> bool:
+    """Explicit ALLOW_REGISTRATION wins; otherwise only the first account
+    (the instance admin) may self-register."""
+    from sqlalchemy import select
 
     from app.core.config import get_settings
 
-    if not get_settings().registration_open:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is disabled on this instance")
+    explicit = get_settings().ALLOW_REGISTRATION
+    if explicit is not None:
+        return explicit
+    return await db.scalar(select(User.id).limit(1)) is None
+
+
+async def require_registration_open(db: AsyncSession = Depends(get_db)) -> None:
+    from fastapi import HTTPException, status
+
+    if not await registration_open(db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is closed on this instance")
 
 
 async def get_household_membership(user: User, db: AsyncSession) -> tuple["Household", str]:

@@ -38,9 +38,7 @@ async def process_reminders() -> int:
             )
         ).all()
         for reminder in due:
-            member = (
-                await db.get(FamilyMember, reminder.member_id) if reminder.member_id else None
-            )
+            member = await db.get(FamilyMember, reminder.member_id) if reminder.member_id else None
             if member is not None:
                 create_notification(
                     db,
@@ -459,6 +457,48 @@ async def backup_database() -> bool:
     return await run_backup_now() is not None
 
 
+async def copy_backup_offsite(archive) -> bool:
+    """Copy a fresh archive to BACKUP_COPY_DIR; record the outcome in the
+    backup state and notify the instance admin(s) on failure. Never raises:
+    a failed copy must not lose the local backup."""
+    import asyncio as _asyncio
+
+    from app.services import backup_service
+
+    if not get_settings().BACKUP_COPY_DIR:
+        return False
+    now = datetime.now(UTC).isoformat()
+    state = backup_service.read_backup_state()
+    try:
+        await _asyncio.to_thread(backup_service.copy_offsite, archive)
+    except OSError as exc:
+        logger.warning("Backup copy failed: %s", exc)
+        backup_service.write_backup_state(
+            {**state, "last_copy_error": str(exc), "last_copy_error_at": now}
+        )
+        await _notify_admins("Backup copy failed", f"{archive.name}: {exc}")
+        return False
+    backup_service.write_backup_state(
+        {**state, "last_copy_at": now, "last_copy_archive": archive.name, "last_copy_error": None}
+    )
+    return True
+
+
+async def _notify_admins(title: str, body: str) -> None:
+    from app.models import Household, User, UserLevel
+    from app.services.notifications import create_notification
+
+    async with SessionLocal() as db:
+        households = await db.scalars(
+            select(Household.id)
+            .join(User, User.id == Household.primary_user_id)
+            .where(User.role == UserLevel.ADMIN.value)
+        )
+        for household_id in households:
+            create_notification(db, household_id=household_id, title=title, body=body)
+        await db.commit()
+
+
 async def run_backup_now() -> dict | None:
     """Create one encrypted backup archive now, record state, apply the
     shared 30-day retention. Used by the gated tick and POST /backup/run."""
@@ -470,6 +510,7 @@ async def run_backup_now() -> dict | None:
     created = datetime.now(UTC).isoformat()
     state = backup_service.read_backup_state()
     backup_service.write_backup_state({**state, "last_run": created, "last_archive": archive.name})
+    await copy_backup_offsite(archive)
     pruned = backup_service.prune_old_archives(get_settings().BACKUP_RETENTION_DAYS)
     try:
         size = archive.stat().st_size

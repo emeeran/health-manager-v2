@@ -1,5 +1,7 @@
 import {
+  AlertTriangle,
   Archive,
+  CheckCircle2,
   Download,
   HardDriveDownload,
   Info,
@@ -11,14 +13,16 @@ import useSWR from "swr";
 import {
   backupDownloadUrl,
   createBackup,
+  getBackupCopyStatus,
   getBackupSchedule,
   requestRestore,
   updateBackupSchedule,
+  type BackupCopyStatus,
   type BackupSchedule,
 } from "../../lib/api/backup";
 import { formatFileSize } from "../../lib/types/attachment";
 import type { BackupInfo } from "../../lib/types/backup";
-import { INPUT_CLASS, errorMessage } from "../../lib/utils";
+import { INPUT_CLASS, errorMessage, formatDateTime } from "../../lib/utils";
 
 export function BackupSection() {
   const {
@@ -30,6 +34,8 @@ export function BackupSection() {
     "backup-schedule",
     () => getBackupSchedule().then((res) => res.schedule),
   );
+  const { data: copyStatus, mutate: mutateCopyStatus } =
+    useSWR<BackupCopyStatus>("/backup/copy-status", getBackupCopyStatus);
   const [creating, setCreating] = useState(false);
   const [restoringName, setRestoringName] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,7 +51,9 @@ export function BackupSection() {
       if (value === "off") {
         setNotice("Automatic backups are off — remember to back up manually.");
       } else {
-        setNotice(`Automatic backups run ${value === "daily" ? "every day" : "every week"}.`);
+        setNotice(
+          `Automatic backups run ${value === "daily" ? "every day" : "every week"}.`,
+        );
       }
     } catch (err) {
       setError(errorMessage(err, "Could not change the schedule."));
@@ -58,7 +66,7 @@ export function BackupSection() {
     setError(null);
     try {
       const { filename } = await createBackup();
-      await mutate();
+      await Promise.all([mutate(), mutateCopyStatus()]);
       setNotice(`Backup created: ${filename}`);
     } catch (err) {
       setError(errorMessage(err, "Backup failed."));
@@ -111,12 +119,7 @@ export function BackupSection() {
         </button>
       </div>
 
-      <p className="flex items-start gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-        Backups are encrypted archives of every record, medication and document.
-        Download them and keep a copy off this machine — a backup you can't
-        reach is not a backup.
-      </p>
+      <CopyStatus status={copyStatus} />
 
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">Automatic backup</span>
@@ -230,5 +233,58 @@ export function BackupSection() {
         </div>
       )}
     </section>
+  );
+}
+
+/** Where archives are copied off this machine, and whether that works. */
+function CopyStatus({ status }: { status?: BackupCopyStatus }) {
+  if (!status) return null;
+  if (!status.copy_dir) {
+    return (
+      <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-muted-foreground">
+        <Info className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+        <span>
+          Backups only exist on this machine. Set <code>BACKUP_COPY_DIR</code>{" "}
+          in the server&apos;s <code>.env</code> to a USB drive, NAS or synced
+          folder to copy every new backup there automatically — or download them
+          below.
+        </span>
+      </p>
+    );
+  }
+  const failed =
+    !!status.last_copy_error &&
+    (!status.last_copy_at ||
+      (status.last_copy_error_at ?? "") > status.last_copy_at);
+  if (failed) {
+    return (
+      <p
+        role="alert"
+        className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
+      >
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          The last copy to <code>{status.copy_dir}</code> failed
+          {status.last_copy_error_at &&
+            ` (${formatDateTime(status.last_copy_error_at)})`}
+          : {status.last_copy_error}. The local backup is fine — check the drive
+          or folder is connected.
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-start gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
+      <CheckCircle2
+        className="mt-0.5 size-4 shrink-0 text-primary"
+        aria-hidden
+      />
+      <span>
+        New backups are copied to <code>{status.copy_dir}</code>
+        {status.last_copy_at
+          ? ` — last copy ${formatDateTime(status.last_copy_at)}.`
+          : " — no copy made yet."}
+      </span>
+    </p>
   );
 }

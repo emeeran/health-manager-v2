@@ -42,8 +42,26 @@ def _settings_dict(household: Household) -> dict:
 
 @router.post("/create")
 async def create_backup(_: User = Depends(require_instance_admin)) -> dict:
+    from app.core.jobs import copy_backup_offsite
+
     path = backup_service.create_backup()
-    return {"filename": path.name, "size_bytes": path.stat().st_size}
+    copied = await copy_backup_offsite(path)
+    return {"filename": path.name, "size_bytes": path.stat().st_size, "copied": copied}
+
+
+@router.get("/copy-status")
+async def copy_status(_: User = Depends(require_instance_admin)) -> dict:
+    """Where archives are copied and how the last copy went."""
+    from app.core.config import get_settings
+
+    state = backup_service.read_backup_state()
+    return {
+        "copy_dir": get_settings().BACKUP_COPY_DIR or None,
+        "last_copy_at": state.get("last_copy_at"),
+        "last_copy_archive": state.get("last_copy_archive"),
+        "last_copy_error": state.get("last_copy_error"),
+        "last_copy_error_at": state.get("last_copy_error_at"),
+    }
 
 
 @router.get("/list")

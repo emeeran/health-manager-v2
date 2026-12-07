@@ -16,6 +16,11 @@ export function login(credentials: Credentials): Promise<User> {
   });
 }
 
+/** Whether new accounts can register (closed after the first account). */
+export function getRegistrationStatus(): Promise<{ open: boolean }> {
+  return apiRequest<{ open: boolean }>("/auth/registration");
+}
+
 /** The signed-in user. */
 export function getMe(): Promise<User> {
   return apiRequest<User>("/auth/me");

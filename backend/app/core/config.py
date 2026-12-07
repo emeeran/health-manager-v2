@@ -21,7 +21,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/health.db"
     CORS_ORIGINS: str = "http://localhost:3000"
-    # None = per-env default: open in development, closed in production.
+    # None (default) = open only until the first account exists, then
+    # closed. true/false force it open/closed regardless.
     ALLOW_REGISTRATION: bool | None = None
 
     STORAGE_PATH: str = "./data/attachments"
@@ -42,6 +43,10 @@ class Settings(BaseSettings):
     STAGING_MAX_AGE_HOURS: int = 24
     INTEGRITY_BATCH: int = 25
     BACKUP_RETENTION_DAYS: int = 30
+    # Optional second location (USB drive, NAS mount, synced folder) that
+    # every new archive is copied to. Must already exist: an unmounted
+    # drive is reported as a failure instead of filling the local disk.
+    BACKUP_COPY_DIR: str = ""
     # Tiered payload cap: uploads (attachments/backup) get v1's
     # 500MB, general API JSON 50MB.
     MAX_UPLOAD_SIZE_MB: int = 500
@@ -62,12 +67,6 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.APP_ENV == "production"
-
-    @property
-    def registration_open(self) -> bool:
-        if self.ALLOW_REGISTRATION is not None:
-            return self.ALLOW_REGISTRATION
-        return not self.is_production
 
     def model_post_init(self, __context) -> None:  # noqa: ANN001
         if self.is_production:

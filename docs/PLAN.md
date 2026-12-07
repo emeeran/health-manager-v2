@@ -15,7 +15,7 @@ ends until superseded.
   Bearer header fallback accepted. No 2FA.
 - **Env**: `APP_ENV` (development|production), `SECRET_KEY`,
   `ENCRYPTION_KEY` (dev: derived from SECRET_KEY), `DATABASE_URL`
-  (sqlite+aiosqlite), `CORS_ORIGINS`, `ALLOW_REGISTRATION` (dev true).
+  (sqlite+aiosqlite), `CORS_ORIGINS`, `ALLOW_REGISTRATION` (unset = first account only), `BACKUP_COPY_DIR`.
   Production hard-requires SECRET_KEY + ENCRYPTION_KEY.
 - **DB**: async SQLAlchemy 2.0, SQLite WAL default. Alembic from Phase 2
   (Phase 1 uses metadata.create_all).

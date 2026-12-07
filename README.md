@@ -35,12 +35,18 @@ are independent on purpose and both must be set.
 
 The first account registered on an instance is its admin: only the admin
 can create, download or restore backups (archives hold every household's
-data). Family members are profiles under an account, not separate logins.
+data). Registration then closes; set `ALLOW_REGISTRATION=true` in
+`backend/.env` to let someone else sign up, and remove it afterwards. Family members are profiles under an account, not separate logins.
 
 ## Backup & restore
 
 Settings → Data creates encrypted archives in `backend/data/backups/`
-(daily by default). Restoring writes the chosen archive name to
+(daily by default). Set `BACKUP_COPY_DIR` in `backend/.env` to a folder on
+another disk (USB drive, NAS mount, synced folder) and every new archive is
+also copied there, with the same 30-day pruning. The folder must already
+exist; if it is missing (e.g. the drive is unplugged) the local backup is
+still made, the admin gets a notification, and Settings → Data shows the
+failure. Restoring writes the chosen archive name to
 `backend/data/.restore-request`; stop the app and apply it with:
 
 ```bash
