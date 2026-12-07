@@ -35,3 +35,41 @@ class LabResponse(BaseModel):
     created_at: UTCDateTime
 
     model_config = {"from_attributes": True}
+
+
+class TrendPointResponse(BaseModel):
+    date: date
+    value: float
+    flag: str | None
+    ref_low: float | None
+    ref_high: float | None
+    lab_id: uuid.UUID
+    record_id: uuid.UUID | None
+
+
+class TrendSeriesResponse(BaseModel):
+    """One test over time. ``key`` is stable across name variants."""
+
+    key: str
+    name: str
+    unit: str | None
+    points: list[TrendPointResponse]
+    latest: TrendPointResponse
+    previous: TrendPointResponse | None
+    change: float | None
+
+    @classmethod
+    def from_series(cls, series) -> "TrendSeriesResponse":
+        points = [TrendPointResponse(**vars(p)) for p in series.points]
+        latest = points[-1]
+        previous = points[-2] if len(points) > 1 else None
+        change = round(latest.value - previous.value, 4) if previous else None
+        return cls(
+            key=series.key,
+            name=series.name,
+            unit=series.unit,
+            points=points,
+            latest=latest,
+            previous=previous,
+            change=change,
+        )

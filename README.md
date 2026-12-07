@@ -2,8 +2,15 @@
 
 Self-hosted, privacy-first health record manager for you and your family:
 chronic conditions, doctor visits, lab results, prescriptions with a dosing
-engine, vitals trends, appointments (with a day-before notification), and
-reminders.
+engine, vitals and lab trends, appointments (with a day-before notification),
+and reminders.
+
+Each condition has its own page (Conditions → Open): trends for the tests it
+is tracked by (suggested from its name / ICD-10 code, or chosen by you), its
+linked medications and visits, and the next appointments. Lab trends group
+results across name variants ("TLC" / "Total WBC Count"), convert count units
+(cells/cu.mm vs ×10³/µL) and drop duplicate imports; rows holding several
+values (panels) are listed but not charted.
 
 ## Stack
 

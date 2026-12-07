@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, func
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text, func
 from sqlalchemy import Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,4 +33,7 @@ class ConditionEpisode(Base):
     onset_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     resolution_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    # JSON list of lab-trend keys (see services/lab_trends) chosen for this
+    # condition; NULL = use the suggestions for its name / ICD-10 code.
+    tracked_labs: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

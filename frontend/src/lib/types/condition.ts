@@ -13,6 +13,10 @@ export interface ConditionEpisode {
   created_at: string;
   record_count: number;
   medication_count: number;
+  /** Lab-trend keys followed on the condition page. */
+  tracked_labs: string[];
+  /** False while tracked_labs are the automatic suggestions. */
+  tracked_labs_custom: boolean;
 }
 
 export interface ConditionCreateInput {
@@ -25,6 +29,8 @@ export interface ConditionCreateInput {
 }
 
 export interface ConditionUpdateInput {
+  /** Choose the followed tests; null restores the suggestions. */
+  tracked_labs?: string[] | null;
   name?: string;
   icd10_code?: string | null;
   status?: ConditionStatus;

@@ -6,6 +6,7 @@ const Home = lazy(() => import("./pages/home"));
 const DataHygiene = lazy(() => import("./pages/data-hygiene"));
 const Members = lazy(() => import("./pages/members"));
 const MemberDetail = lazy(() => import("./pages/member-detail"));
+const ConditionDetail = lazy(() => import("./pages/condition-detail"));
 const MemberEmergency = lazy(() => import("./pages/member-emergency"));
 const Providers = lazy(() => import("./pages/providers"));
 const RecordDetail = lazy(() => import("./pages/record-detail"));
@@ -36,6 +37,10 @@ export const router = createBrowserRouter([
       { path: "/data-hygiene", element: page(DataHygiene) },
       { path: "/members/:memberId", element: page(MemberDetail) },
       { path: "/members/:memberId/emergency", element: page(MemberEmergency) },
+      {
+        path: "/members/:memberId/conditions/:conditionId",
+        element: page(ConditionDetail),
+      },
       {
         path: "/members/:memberId/records/:recordId",
         element: page(RecordDetail),

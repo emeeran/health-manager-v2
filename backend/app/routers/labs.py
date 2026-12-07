@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_scoped_member
 from app.models import LabResult, User
-from app.schemas.lab import LabCreate, LabResponse
+from app.schemas.lab import LabCreate, LabResponse, TrendSeriesResponse
+from app.services.lab_trends import build_series
 
 router = APIRouter(prefix="/members/{member_id}/labs", tags=["labs"])
 
@@ -29,6 +30,24 @@ async def list_labs(
         .limit(limit)
     )
     return list(rows)
+
+
+@router.get("/trends", response_model=list[TrendSeriesResponse])
+async def lab_trends(
+    member_id: uuid.UUID,
+    keys: str | None = Query(default=None, description="Comma-separated test keys"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[TrendSeriesResponse]:
+    """Numeric results grouped per test (name variants and count units
+    unified, duplicates removed), most recently measured test first."""
+    await get_scoped_member(member_id, user, db)
+    rows = await db.scalars(select(LabResult).where(LabResult.member_id == member_id))
+    series = build_series(rows)
+    if keys:
+        wanted = {k.strip() for k in keys.split(",") if k.strip()}
+        series = [s for s in series if s.key in wanted]
+    return [TrendSeriesResponse.from_series(s) for s in series]
 
 
 @router.post("", response_model=LabResponse, status_code=status.HTTP_201_CREATED)

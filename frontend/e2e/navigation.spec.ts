@@ -74,7 +74,9 @@ test.describe("Navigation & layout", () => {
       "aria-selected",
       "true",
     );
-    await expect(page.getByRole("heading", { name: "Trends" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Trends", exact: true }),
+    ).toBeVisible();
 
     await page.goto(`/members/${memberId}?tab=bogus`);
     await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(

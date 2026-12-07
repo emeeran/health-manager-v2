@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import useSWR from "swr";
 import {
   Activity,
@@ -65,8 +66,7 @@ export function ConditionsTab({ memberId }: { memberId: string }) {
             role="alert"
             className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
           >
-            Could not load conditions.{" "}
-            {errorMessage(listError, "")}
+            Could not load conditions. {errorMessage(listError, "")}
           </p>
         ) : (conditions ?? []).length === 0 ? (
           <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
@@ -135,9 +135,7 @@ function AddConditionForm({
       setOpen(false);
       onAdded();
     } catch (err) {
-      setError(
-        errorMessage(err, "Could not add the condition."),
-      );
+      setError(errorMessage(err, "Could not add the condition."));
     } finally {
       setSaving(false);
     }
@@ -332,6 +330,13 @@ function ConditionCard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <Link
+            to={`/members/${memberId}/conditions/${condition.id}`}
+            aria-label={`Open ${condition.name}`}
+            className="rounded-lg px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+          >
+            Open
+          </Link>
           <button
             type="button"
             disabled={busy}

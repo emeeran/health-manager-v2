@@ -27,6 +27,7 @@ import { ConditionsTab } from "../components/members/conditions-tab";
 import { useEscClose } from "../hooks/use-esc-close";
 import TrendsSection from "../components/vitals/trends-section";
 import LabsSection from "../components/labs/labs-section";
+import LabTrendsSection from "../components/labs/lab-trends";
 import { TabErrorBoundary } from "../components/shared/tab-error-boundary";
 import RecordWizard from "../components/records/record-wizard";
 import { MemberEditDialog } from "../components/members/member-edit-dialog";
@@ -94,6 +95,7 @@ export default function MemberDetail() {
         <TabErrorBoundary label="Trends">
           <div className="space-y-6">
             <TrendsSection memberId={memberId} />
+            <LabTrendsSection memberId={memberId} />
             <LabsSection memberId={memberId} />
           </div>
         </TabErrorBoundary>
