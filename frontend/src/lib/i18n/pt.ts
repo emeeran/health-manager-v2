@@ -11,8 +11,6 @@ export const pt: Dictionary = {
     providers: "Médicos",
     medicines: "Medicamentos",
     dataHygiene: "Higiene de dados",
-    chat: "Conversa",
-    aiTools: "Ferramentas de IA",
     settings: "Configurações",
   },
   header: {
@@ -34,9 +32,6 @@ export const pt: Dictionary = {
     tabs: {
       general: "Geral",
       household: "Agregado",
-      aiProviders: "Provedores de IA",
-      twoFactor: "Dois fatores",
-      notifications: "Notificações",
       data: "Dados",
     },
     general: {

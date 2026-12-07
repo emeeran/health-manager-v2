@@ -30,34 +30,6 @@ export function createRecord(
   );
 }
 
-/** Body for applyExtraction — absent optional fields keep record values. */
-export interface ApplyExtractionInput {
-  clinical_data: Record<string, unknown>;
-  summary?: string;
-  diagnosis?: string;
-  record_date?: string;
-  doctor_name?: string;
-}
-
-export interface ApplyExtractionResult {
-  record_id: string;
-  labs_created: number;
-  vitals_created: number;
-}
-
-/** Persist an AI extraction onto a record: clinical_data saved alongside it,
- * labs/vitals become linked rows. */
-export function applyExtraction(
-  memberId: string,
-  recordId: string,
-  input: ApplyExtractionInput,
-): Promise<ApplyExtractionResult> {
-  return apiRequest<ApplyExtractionResult>(
-    `/members/${encodeURIComponent(memberId)}/records/${encodeURIComponent(recordId)}/apply-extraction`,
-    { method: "POST", body: input },
-  );
-}
-
 export function deleteRecord(
   memberId: string,
   recordId: string,

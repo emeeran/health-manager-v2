@@ -25,8 +25,7 @@ export default function RecordWizard({
   onCreated,
 }: {
   memberId: string;
-  /** Second arg = attached files count; >0 asks the caller to open the
-   * record page in auto-extract mode. */
+  /** Second arg = number of files attached during creation. */
   onCreated: (record: HealthRecord, attachedFiles: number) => void;
 }) {
   const [draft, setDraft] = useState<WizardDraft>(initialWizardDraft);
@@ -72,9 +71,7 @@ export default function RecordWizard({
       }
       onCreated(record, files.length);
     } catch (err) {
-      setSubmitError(
-        errorMessage(err, "Could not create record."),
-      );
+      setSubmitError(errorMessage(err, "Could not create record."));
     } finally {
       setSubmitting(false);
     }
@@ -201,10 +198,6 @@ export default function RecordWizard({
               ))}
             </ul>
           )}
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            Prescriptions and lab reports can be OCR-extracted on the record
-            page after creation.
-          </p>
         </div>
       </div>
 

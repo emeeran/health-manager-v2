@@ -17,7 +17,6 @@ import {
   uploadAttachments,
 } from "../../lib/api/attachments";
 import { checkFilenames } from "../../lib/api/records";
-import { ExtractWithAi } from "./extraction-queue";
 import { recordTypeMeta } from "../../lib/record-types";
 import { formatFileSize, type Attachment } from "../../lib/types/attachment";
 import type { FilenameMatch, HealthRecord } from "../../lib/types/record";
@@ -34,14 +33,10 @@ function isPdf(attachment: Attachment): boolean {
 export function RecordAttachments({
   record,
   memberId,
-  autoExtract,
-  onAutoExtractStarted,
   onChanged,
 }: {
   record: HealthRecord;
   memberId: string;
-  autoExtract?: boolean;
-  onAutoExtractStarted?: () => void;
   onChanged: () => void;
 }) {
   const [uploading, setUploading] = useState(false);
@@ -68,9 +63,7 @@ export function RecordAttachments({
         setWarnings([]); // duplicate warnings are best-effort
       }
     } catch (err) {
-      setUploadError(
-        errorMessage(err, "Upload failed. Try again."),
-      );
+      setUploadError(errorMessage(err, "Upload failed. Try again."));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -135,14 +128,6 @@ export function RecordAttachments({
         <p className="mt-2 text-xs text-muted-foreground">
           PDF, JPEG, PNG or WebP · up to 25 MB each · or drag files here
         </p>
-
-        <ExtractWithAi
-          memberId={memberId}
-          recordId={record.id}
-          autoQueue={autoExtract ? record.attachments : undefined}
-          onQueueStarted={onAutoExtractStarted}
-          onApplied={onChanged}
-        />
       </div>
 
       {uploadError && (

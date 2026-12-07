@@ -10,10 +10,13 @@ import {
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useSWRConfig } from "swr";
-import BatchUpload from "../records/batch-upload";
 import { deleteRecords } from "../../lib/api/records";
 import { recordTypeMeta, RECORD_TYPE_META } from "../../lib/record-types";
-import { RECORD_TYPES, type HealthRecord, type RecordType } from "../../lib/types/record";
+import {
+  RECORD_TYPES,
+  type HealthRecord,
+  type RecordType,
+} from "../../lib/types/record";
 import { ConfidentialityBadge } from "../records/confidentiality";
 import { errorMessage } from "../../lib/utils";
 
@@ -35,7 +38,7 @@ function groupByDate(records: HealthRecord[]): DateGroup[] {
   return groups;
 }
 
-/** Records tab: batch AI extraction + the reverse-chronological timeline. */
+/** Records tab: the reverse-chronological timeline. */
 export function RecordsTab({
   records,
   isLoading,
@@ -104,7 +107,6 @@ export function RecordsTab({
 
   return (
     <div className="space-y-6">
-      <BatchUpload memberId={memberId} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         {records && records.length > 0 && (
           <div
@@ -119,7 +121,9 @@ export function RecordsTab({
               onClick={() => setTypeFilter("all")}
             />
             {RECORD_TYPES.map((type) => {
-              const count = records.filter((r) => r.record_type === type).length;
+              const count = records.filter(
+                (r) => r.record_type === type,
+              ).length;
               if (count === 0) return null;
               return (
                 <FilterChip
@@ -137,7 +141,9 @@ export function RecordsTab({
           <button
             type="button"
             aria-pressed={selectMode}
-            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            onClick={() =>
+              selectMode ? exitSelectMode() : setSelectMode(true)
+            }
             className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             {selectMode ? (
@@ -273,7 +279,7 @@ function RecordsTimeline({
         <p className="text-sm font-medium">No records yet</p>
         <p className="text-sm text-muted-foreground">
           {memberName
-            ? `Add ${memberName}'s first document — it gets extracted automatically.`
+            ? `Add ${memberName}'s first record with the button above.`
             : "Add the first record with the button above."}
         </p>
       </div>
@@ -309,7 +315,10 @@ function RecordsTimeline({
                       className="mt-3 shrink-0 text-muted-foreground transition-colors hover:text-primary"
                     >
                       {selected.has(record.id) ? (
-                        <CheckSquare className="size-4 text-primary" aria-hidden />
+                        <CheckSquare
+                          className="size-4 text-primary"
+                          aria-hidden
+                        />
                       ) : (
                         <Square className="size-4" aria-hidden />
                       )}

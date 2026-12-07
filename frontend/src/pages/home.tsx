@@ -7,7 +7,6 @@ import {
   QuickActions,
 } from "../components/home/dashboard-cards";
 import { ActivityFeed } from "../components/home/activity-feed";
-import { SmartEntryBar } from "../components/home/smart-entry-bar";
 import { getDashboardSummary } from "../lib/api/dashboard";
 import { listMembers } from "../lib/api/members";
 import type { DashboardSummary } from "../lib/types/dashboard";
@@ -50,8 +49,7 @@ export default function Home() {
           role="alert"
           className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
         >
-          Could not load the dashboard.{" "}
-          {errorMessage(error, "")}
+          Could not load the dashboard. {errorMessage(error, "")}
         </p>
       </div>
     );
@@ -76,8 +74,6 @@ export default function Home() {
             ` · ${summary.record_activity.total_last_30_days} records in last 30 days`}
         </p>
       </header>
-
-      <SmartEntryBar />
 
       <QuickActions firstMemberId={firstMemberId} />
 

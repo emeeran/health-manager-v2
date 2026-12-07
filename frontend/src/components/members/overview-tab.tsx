@@ -1,6 +1,5 @@
 import { Cake, Droplets, HeartPulse, UserRound } from "lucide-react";
 import { CareTeamSection } from "./care-team-section";
-import { InsuranceSection } from "./insurance-section";
 import RemindersSection from "../reminders/reminders-section";
 import type { Member } from "../../lib/types/member";
 
@@ -15,8 +14,7 @@ function ageFrom(birthDate: string | null): number | null {
   return age >= 0 ? age : null;
 }
 
-/** Overview tab: member summary card + reminders/care team/insurance.
- * Report generation lives in the /ai-tools suite. */
+/** Overview tab: member summary card + reminders/care team. */
 export function OverviewTab({ member }: { member?: Member }) {
   const age = ageFrom(member?.birth_date ?? null);
 
@@ -50,7 +48,6 @@ export function OverviewTab({ member }: { member?: Member }) {
         <>
           <RemindersSection memberId={member.id} />
           <CareTeamSection memberId={member.id} />
-          <InsuranceSection memberId={member.id} />
         </>
       )}
     </div>

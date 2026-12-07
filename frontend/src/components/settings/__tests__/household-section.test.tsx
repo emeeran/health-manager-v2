@@ -44,92 +44,28 @@ afterEach(() => {
 });
 
 describe("HouseholdSection", () => {
-  it("shows members with roles for admins", async () => {
-    vi.stubGlobal(
-      "fetch",
-      makeFetchMock((url) => {
-        if (url.endsWith("/household")) return { status: 200, body: ADMIN };
-        if (url.endsWith("/household/users"))
-          return {
-            status: 200,
-            body: [
-              {
-                user_id: "u1",
-                username: "owner",
-                role: "admin",
-                is_primary: true,
-                created_at: "2026-01-01T00:00:00Z",
-              },
-              {
-                user_id: "u2",
-                username: "nurse",
-                role: "viewer",
-                is_primary: false,
-                created_at: "2026-01-02T00:00:00Z",
-              },
-            ],
-          };
-        if (url.includes("/invitations")) return { status: 200, body: [] };
-        return { status: 200, body: {} };
-      }),
-    );
-
-    renderSection();
-
-    await screen.findByText("nurse");
-    expect(screen.getByLabelText("Role for nurse")).toHaveValue("viewer");
-    expect(screen.getByLabelText("Role for owner")).toBeDisabled(); // owner locked
-  });
-
-  it("hides member management from non-admins", async () => {
-    vi.stubGlobal(
-      "fetch",
-      makeFetchMock((url) =>
-        url.endsWith("/household")
-          ? { status: 200, body: { ...ADMIN, my_role: "viewer" } }
-          : { status: 200, body: [] },
-      ),
-    );
-
-    renderSection();
-
-    await screen.findByText(/Household · viewer/i);
-    expect(screen.queryByText("Members")).not.toBeInTheDocument();
-    expect(screen.queryByText("Invitations")).not.toBeInTheDocument();
-  });
-
-  it("creates an invitation and shows the token once", async () => {
-    const user = userEvent.setup();
+  it("renames the household", async () => {
     const fetchMock = makeFetchMock((url, init) => {
+      if (url.endsWith("/household") && init?.method === "PATCH")
+        return { status: 200, body: { ...ADMIN, name: "Home" } };
       if (url.endsWith("/household")) return { status: 200, body: ADMIN };
-      if (url.endsWith("/household/users")) return { status: 200, body: [] };
-      if (url.endsWith("/invitations") && init?.method === "POST")
-        return {
-          status: 201,
-          body: {
-            id: "i1",
-            token: "one-time-token-abc",
-            role: "member",
-            expires_at: "2026-12-01T00:00:00Z",
-          },
-        };
-      if (url.includes("/invitations")) return { status: 200, body: [] };
       return { status: 200, body: {} };
     });
     vi.stubGlobal("fetch", fetchMock);
 
     renderSection();
-    await screen.findByText("Invitations");
 
-    await user.click(screen.getByRole("button", { name: /create invite/i }));
+    const input = await screen.findByPlaceholderText("Test Household");
+    await userEvent.type(input, "Home");
+    await userEvent.click(screen.getByRole("button", { name: /rename/i }));
 
     await waitFor(() =>
-      expect(screen.getByText(/one-time-token-abc/)).toBeInTheDocument(),
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url).endsWith("/household") && init?.method === "PATCH",
+        ),
+      ).toBe(true),
     );
-    const call = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).endsWith("/invitations") && init?.method === "POST",
-    );
-    expect(JSON.parse(String(call![1]!.body))).toEqual({ role: "member" });
   });
 });

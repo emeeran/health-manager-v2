@@ -1,5 +1,4 @@
 import { Fragment } from "react";
-import { Markdown } from "../shared/markdown";
 
 /** Clinical data sections that render as labelled rows when present. */
 const CLINICAL_SECTIONS = [
@@ -47,9 +46,7 @@ export function ClinicalDataView({ data }: { data: Record<string, unknown> }) {
       const objects = value.filter(
         (item) => typeof item === "object" && item !== null,
       );
-      const strings = value.filter(
-        (item) => typeof item === "string" && item,
-      );
+      const strings = value.filter((item) => typeof item === "string" && item);
       if (objects.length > 0) rows.push([key, objects]);
       advice.push(...strings.map(String));
     } else {
@@ -71,9 +68,7 @@ export function ClinicalDataView({ data }: { data: Record<string, unknown> }) {
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Consolidated clinical report
           </p>
-          <div className="mt-2">
-            <Markdown>{report}</Markdown>
-          </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm">{report}</p>
         </div>
       )}
 
@@ -129,7 +124,10 @@ function ItemsList({ items }: { items: unknown[] }) {
       <ul className="space-y-0.5">
         {items.map((item, index) => (
           <li key={index} className="flex gap-2 leading-snug">
-            <span aria-hidden className="mt-[0.45em] size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+            <span
+              aria-hidden
+              className="mt-[0.45em] size-1 shrink-0 rounded-full bg-muted-foreground/60"
+            />
             <span className="min-w-0">{formatValue(item)}</span>
           </li>
         ))}

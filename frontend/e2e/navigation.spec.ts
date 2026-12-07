@@ -15,8 +15,6 @@ test.describe("Navigation & layout", () => {
       ["Providers", /\/providers/, /Providers/],
       ["Medicines", /\/medicines/, /Medicines/],
       ["Data hygiene", /\/data-hygiene/, /Data hygiene/],
-      ["Chat", /\/chat/, /Chat/],
-      ["AI tools", /\/ai-tools/, /AI tools/],
       ["Settings", /\/settings/, /Settings/],
     ];
 

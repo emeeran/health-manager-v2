@@ -1,8 +1,7 @@
-import { ArrowLeft, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ClipboardList, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import useSWR from "swr";
-import { CurrentMedicationsPrompt } from "../components/members/current-medications-prompt";
 import { ClinicalDataView } from "../components/records/clinical-data-view";
 import { ConfidentialityBadge } from "../components/records/confidentiality";
 import { RecordAttachments } from "../components/records/record-attachments";
@@ -14,10 +13,6 @@ import { errorMessage } from "../lib/utils";
 
 export default function RecordDetail() {
   const { memberId = "", recordId = "" } = useParams();
-  // Arriving from the wizard with attached documents (?extract=1) kicks off
-  // extraction for every attachment automatically.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const autoExtract = searchParams.get("extract") === "1";
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
@@ -53,8 +48,7 @@ export default function RecordDetail() {
           role="alert"
           className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
         >
-          Could not load this record.{" "}
-          {errorMessage(error, "")}
+          Could not load this record. {errorMessage(error, "")}
         </p>
       </div>
     );
@@ -86,10 +80,7 @@ export default function RecordDetail() {
       </Link>
 
       {extractedMedsCount > 0 && (
-        <>
-          <CurrentMedicationsPrompt memberId={memberId} />
-          <TrackPrescriptionMeds memberId={memberId} record={record} />
-        </>
+        <TrackPrescriptionMeds memberId={memberId} record={record} />
       )}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -135,15 +126,21 @@ export default function RecordDetail() {
         aria-label="Record details"
       >
         {/* Declutter: only fields that actually carry data render. */}
-        {record.diagnosis && <DetailField label="Diagnosis" value={record.diagnosis} />}
+        {record.diagnosis && (
+          <DetailField label="Diagnosis" value={record.diagnosis} />
+        )}
         {record.investigations && (
           <DetailField label="Investigations" value={record.investigations} />
         )}
-        {record.doctor_name && <DetailField label="Doctor" value={record.doctor_name} />}
+        {record.doctor_name && (
+          <DetailField label="Doctor" value={record.doctor_name} />
+        )}
         {record.provider_name && (
           <DetailField label="Provider" value={record.provider_name} />
         )}
-        {record.summary && <DetailField label="Summary" value={record.summary} multiline />}
+        {record.summary && (
+          <DetailField label="Summary" value={record.summary} multiline />
+        )}
         {record.prescription_text && (
           <DetailField
             label="Prescription"
@@ -176,12 +173,11 @@ export default function RecordDetail() {
           className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-sm"
         >
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="size-4 text-primary" aria-hidden />
+            <ClipboardList className="size-4 text-primary" aria-hidden />
             Structured data
           </h2>
           <p className="text-xs text-muted-foreground">
-            Saved alongside this record from document extraction — feeds trends,
-            alerts, and the AI reports.
+            Saved alongside this record — feeds trends and alerts.
           </p>
           <ClinicalDataView
             data={record.clinical_data as Record<string, unknown>}
@@ -192,8 +188,6 @@ export default function RecordDetail() {
       <RecordAttachments
         record={record}
         memberId={memberId}
-        autoExtract={autoExtract}
-        onAutoExtractStarted={() => setSearchParams({}, { replace: true })}
         onChanged={() => void mutate()}
       />
     </div>

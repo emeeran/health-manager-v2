@@ -1,15 +1,13 @@
 BACKEND := backend
 UV      := uv
-VERSION := $(shell grep -m1 '^version' $(BACKEND)/pyproject.toml | sed 's/version = "\(.*\)"/\1/')
 
-.PHONY: help setup sync-version test coverage e2e lint run clean
+.PHONY: help setup test coverage e2e lint run clean
 
 help:
 	@echo ""
 	@echo "  health-manager-v2"
 	@echo "  ─────────────────────────────────────────"
 	@echo "  make setup        Install / sync backend deps"
-	@echo "  make sync-version Sync version (pyproject.toml) to frontend + desktop"
 	@echo "  make test         Backend tests + frontend tests"
 	@echo "  make coverage     Tests with coverage ratchets enforced"
 	@echo "  make e2e          Playwright suite (spins up both dev servers)"
@@ -21,9 +19,6 @@ help:
 setup:
 	cd $(BACKEND) && $(UV) sync
 	cd frontend && npm ci
-
-sync-version:
-	packaging/sync-version.sh
 
 test:
 	cd $(BACKEND) && $(UV) run pytest -q

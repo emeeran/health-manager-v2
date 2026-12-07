@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import {
   expect,
   request,
@@ -151,45 +150,4 @@ export async function createMember(
     throw new Error(`create member ${name} failed: ${res.status}`);
   }
   return res.body.id;
-}
-
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
-function base32Decode(input: string): Buffer {
-  const clean = input.toUpperCase().replace(/=+$/, "");
-  const bytes: number[] = [];
-  let bits = 0;
-  let value = 0;
-  for (const ch of clean) {
-    const idx = BASE32.indexOf(ch);
-    if (idx === -1) continue;
-    value = (value << 5) | idx;
-    bits += 5;
-    if (bits >= 8) {
-      bytes.push((value >>> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return Buffer.from(bytes);
-}
-
-/**
- * RFC 6238 TOTP (SHA-1, 30 s step, 6 digits) — the same parameters the
- * backend's pyotp TOTP defaults use. Lets the auth spec act as an
- * authenticator without extra npm dependencies.
- */
-export function totp(secret: string, atMs: number = Date.now()): string {
-  const step = 30;
-  const counter = Math.floor(atMs / 1000 / step);
-  const msg = Buffer.alloc(8);
-  msg.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
-  msg.writeUInt32BE(counter % 2 ** 32, 4);
-  const hmac = createHmac("sha1", base32Decode(secret)).update(msg).digest();
-  const offset = hmac[hmac.length - 1] & 0xf;
-  const binary =
-    ((hmac[offset] & 0x7f) << 24) |
-    (hmac[offset + 1] << 16) |
-    (hmac[offset + 2] << 8) |
-    hmac[offset + 3];
-  return String(binary % 1_000_000).padStart(6, "0");
 }

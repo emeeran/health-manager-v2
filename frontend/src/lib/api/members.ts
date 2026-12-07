@@ -20,15 +20,6 @@ export function updateMember(id: string, input: MemberUpdate): Promise<Member> {
   });
 }
 
-export function mergeCurrentMedications(
-  id: string,
-): Promise<{ suggestion: string }> {
-  return apiRequest<{ suggestion: string }>(
-    `/members/${encodeURIComponent(id)}/current-medications/merge`,
-    { method: "POST" },
-  );
-}
-
 export function deleteMember(id: string): Promise<void> {
   return apiRequest<void>(`/members/${encodeURIComponent(id)}`, {
     method: "DELETE",

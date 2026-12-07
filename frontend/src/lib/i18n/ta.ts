@@ -8,8 +8,6 @@ export const ta: Dictionary = {
     providers: "மருத்துவர்கள்",
     medicines: "மருந்துகள்",
     dataHygiene: "தரவு சுகாதாரம்",
-    chat: "அரட்டை",
-    aiTools: "AI கருவிகள்",
     settings: "அமைப்புகள்",
   },
   header: {
@@ -30,9 +28,6 @@ export const ta: Dictionary = {
     tabs: {
       general: "பொது",
       household: "குடும்பம்",
-      aiProviders: "AI வழங்குநர்கள்",
-      twoFactor: "இரண்டு-காரணி",
-      notifications: "அறிவிப்புகள்",
       data: "தரவு",
     },
     general: {

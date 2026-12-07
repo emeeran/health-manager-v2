@@ -19,4 +19,6 @@ cd backend && uv run ruff check --fix .  # lint
   `app/models/__init__.py` so `create_tables()` picks them up.
 - Tests set env vars in `tests/conftest.py` BEFORE importing `app.main`.
 - Feature branches only; conventional commits; no AI co-author trailers.
-- Desktop/ and packaging/ are Phase 6 — don't populate early.
+- Scope is deliberately minimal (conditions, visits, labs, prescriptions,
+  reminders). No AI, desktop shell or packaging — don't reintroduce them
+  without asking.

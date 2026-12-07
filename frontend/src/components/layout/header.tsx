@@ -6,7 +6,6 @@ import { logout } from "../../lib/api/auth";
 import { useEscClose } from "../../hooks/use-esc-close";
 import { applyTheme, getInitialTheme, type Theme } from "../../lib/theme";
 import type { User } from "../../lib/types/auth";
-import { AiStatusIndicator } from "../ai-status-indicator";
 import { NotificationBell } from "./notification-bell";
 import { cn } from "../../lib/utils";
 
@@ -39,7 +38,6 @@ export function Header() {
   return (
     <header className="flex h-16 items-center gap-3 border-b border-border bg-card px-4">
       <div className="ml-auto flex items-center gap-2">
-        <AiStatusIndicator />
         <NotificationBell />
         <button
           type="button"

@@ -117,23 +117,6 @@ describe("useServiceWorkerUpdate", () => {
     expect(result.current.updateReady).toBe(false);
   });
 
-  it("unregisters any service worker inside the Tauri desktop shell", async () => {
-    const sw = stubServiceWorker();
-    const unregister = vi.fn(async () => true);
-    sw.getRegistrations.mockResolvedValue([{ unregister }]);
-    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
-    vi.stubGlobal("caches", {
-      keys: vi.fn(async () => ["fhm-v2-shell-v1"]),
-      delete: vi.fn(async () => undefined),
-    });
-
-    renderHook(() => useServiceWorkerUpdate());
-
-    await waitFor(() => expect(unregister).toHaveBeenCalled());
-    expect(sw.register).not.toHaveBeenCalled();
-    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
-  });
-
   it("does nothing when service workers are unsupported", () => {
     const { result } = renderHook(() => useServiceWorkerUpdate());
     expect(result.current.updateReady).toBe(false);

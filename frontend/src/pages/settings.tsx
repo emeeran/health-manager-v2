@@ -1,22 +1,12 @@
 import { Settings as SettingsIcon } from "lucide-react";
 import { useState } from "react";
-import { AiProvidersSection } from "../components/settings/ai-providers-section";
 import { DataSection } from "../components/settings/data-section";
 import { GeneralSection } from "../components/settings/general-section";
 import { HouseholdSection } from "../components/settings/household-section";
-import { NotificationsSection } from "../components/settings/notifications-section";
-import { TwoFactorSection } from "../components/settings/two-factor-section";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 
-const TABS = [
-  "general",
-  "household",
-  "aiProviders",
-  "twoFactor",
-  "notifications",
-  "data",
-] as const;
+const TABS = ["general", "household", "data"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -61,9 +51,6 @@ export default function Settings() {
       <div role="tabpanel">
         {tab === "general" && <GeneralSection />}
         {tab === "household" && <HouseholdSection />}
-        {tab === "aiProviders" && <AiProvidersSection />}
-        {tab === "twoFactor" && <TwoFactorSection />}
-        {tab === "notifications" && <NotificationsSection />}
         {tab === "data" && <DataSection />}
       </div>
     </div>

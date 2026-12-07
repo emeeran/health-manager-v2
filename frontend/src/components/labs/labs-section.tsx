@@ -74,8 +74,7 @@ export default function LabsSection({ memberId }: { memberId: string }) {
         </div>
       ) : !labs || labs.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          No lab results yet. Add one above or extract them from an uploaded lab
-          report.
+          No lab results yet. Add one above.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">

@@ -3,10 +3,8 @@ import {
   ArrowLeft,
   CalendarPlus,
   FileText,
-  NotebookPen,
   Pencil,
   Phone,
-  Share2,
   EllipsisVertical,
   ShieldCheck,
   TrendingUp,
@@ -24,7 +22,6 @@ import {
 import useSWR from "swr";
 import { OverviewTab } from "../components/members/overview-tab";
 import { RecordsTab } from "../components/members/records-tab";
-import { JournalTab } from "../components/members/journal-tab";
 import { SafetyTab } from "../components/members/safety-tab";
 import { ConditionsTab } from "../components/members/conditions-tab";
 import { useEscClose } from "../hooks/use-esc-close";
@@ -32,20 +29,17 @@ import TrendsSection from "../components/vitals/trends-section";
 import LabsSection from "../components/labs/labs-section";
 import { TabErrorBoundary } from "../components/shared/tab-error-boundary";
 import RecordWizard from "../components/records/record-wizard";
-import { ShareDialog } from "../components/members/share-dialog";
 import { MemberEditDialog } from "../components/members/member-edit-dialog";
 import { type HealthRecord } from "../lib/types/record";
 import type { Member } from "../lib/types/member";
 import { errorMessage } from "../lib/utils";
 
-type TabId =
-  "overview" | "records" | "trends" | "journal" | "safety" | "conditions";
+type TabId = "overview" | "records" | "trends" | "safety" | "conditions";
 
 const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: "overview", label: "Overview", icon: User },
   { id: "records", label: "Records", icon: FileText },
   { id: "trends", label: "Trends", icon: TrendingUp },
-  { id: "journal", label: "Journal", icon: NotebookPen },
   { id: "safety", label: "Safety", icon: ShieldCheck },
   { id: "conditions", label: "Conditions", icon: Activity },
 ];
@@ -66,7 +60,6 @@ export default function MemberDetail() {
   }
 
   const [formOpen, setFormOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const {
     data: member,
@@ -105,11 +98,6 @@ export default function MemberDetail() {
           </div>
         </TabErrorBoundary>
       ),
-      journal: (
-        <TabErrorBoundary label="Journal">
-          <JournalTab memberId={memberId} />
-        </TabErrorBoundary>
-      ),
       safety: (
         <TabErrorBoundary label="Safety">
           <SafetyTab memberId={memberId} />
@@ -132,8 +120,7 @@ export default function MemberDetail() {
           role="alert"
           className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
         >
-          Could not load this member.{" "}
-          {errorMessage(loadError, "")}
+          Could not load this member. {errorMessage(loadError, "")}
         </p>
       </div>
     );
@@ -186,11 +173,6 @@ export default function MemberDetail() {
                 label: "ICE card",
                 icon: <Phone className="size-4" aria-hidden />,
                 onSelect: () => navigate(`/members/${memberId}/emergency`),
-              },
-              {
-                label: "Share",
-                icon: <Share2 className="size-4" aria-hidden />,
-                onSelect: () => setShareOpen(true),
               },
             ]}
           />
@@ -245,21 +227,10 @@ export default function MemberDetail() {
         <RecordCreateModal
           memberId={memberId}
           onClose={() => setFormOpen(false)}
-          onCreated={(record, attachedFiles) => {
+          onCreated={(record) => {
             setFormOpen(false);
-            // Attached Rx/lab reports go straight into auto-extraction.
-            void navigate(
-              `/members/${memberId}/records/${record.id}${(attachedFiles ?? 0) > 0 ? "?extract=1" : ""}`,
-            );
+            void navigate(`/members/${memberId}/records/${record.id}`);
           }}
-        />
-      )}
-
-      {shareOpen && member && (
-        <ShareDialog
-          memberId={memberId}
-          memberName={member.name}
-          onClose={() => setShareOpen(false)}
         />
       )}
 
@@ -277,7 +248,7 @@ export default function MemberDetail() {
   );
 }
 
-/** Record creation modal: the guided wizard (upload → extract) is the only path. */
+/** Record creation modal: the guided wizard is the only path. */
 function RecordCreateModal({
   memberId,
   onClose,

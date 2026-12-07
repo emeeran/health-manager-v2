@@ -32,23 +32,34 @@ ARCHIVE_PATH="$DATA_DIR/backups/$ARCHIVE"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# .enc archives: decrypt with the app's ENCRYPTION_KEY from config.env.
+# .enc archives: decrypt with the app's keys from CONFIG_ENV (the app's .env).
 TARBALL="$ARCHIVE_PATH"
 CONFIG_ENV="${CONFIG_ENV:-/etc/health-manager/config.env}"
 if [[ "$ARCHIVE" == *.enc ]]; then
   [ -f "$CONFIG_ENV" ] || fail "config.env missing for encrypted archive"
   # shellcheck disable=SC1090
   . "$CONFIG_ENV"
-  [ -n "${ENCRYPTION_KEY:-}" ] || fail "ENCRYPTION_KEY not set"
-  export ENCRYPTION_KEY
+  [ -n "${ENCRYPTION_KEY:-}${SECRET_KEY:-}" ] || fail "ENCRYPTION_KEY/SECRET_KEY not set"
+  export ENCRYPTION_KEY="${ENCRYPTION_KEY:-}" SECRET_KEY="${SECRET_KEY:-}"
   python3 - "$ARCHIVE_PATH" "$WORK/restore.tar.gz" <<'PYEOF' || fail "decrypt failed (key mismatch?)"
+import base64
 import os
 import sys
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 src, dst = sys.argv[1], sys.argv[2]
-key = os.environ["ENCRYPTION_KEY"]
+# Same key order as app/core/encryption.py: ENCRYPTION_KEY, then the
+# dev fallback derived from SECRET_KEY.
+keys = []
+if os.environ.get("ENCRYPTION_KEY"):
+    keys.append(Fernet(os.environ["ENCRYPTION_KEY"].encode()))
+if os.environ.get("SECRET_KEY"):
+    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32,
+                     salt=b"health-manager-v2-encryption-salt-v1", iterations=480_000)
+    keys.append(Fernet(base64.urlsafe_b64encode(kdf.derive(os.environ["SECRET_KEY"].encode()))))
 data = open(src, "rb").read()
-open(dst, "wb").write(Fernet(key.encode()).decrypt(data))
+open(dst, "wb").write(MultiFernet(keys).decrypt(data))
 PYEOF
   TARBALL="$WORK/restore.tar.gz"
 fi

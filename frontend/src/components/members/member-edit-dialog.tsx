@@ -7,8 +7,8 @@ import { INPUT_CLASS, errorMessage } from "../../lib/utils";
 
 /**
  * Edit dialog for a member profile: prefilled from the current member,
- * PATCH on save. Mirrors the quick-add form's styling; the extra ICE and
- * growth fields (sex, phone, blood group, emergency contacts, notes) only
+ * PATCH on save. Mirrors the quick-add form's styling; the extra ICE
+ * fields (sex, phone, blood group, emergency contacts, notes) only
  * surface here — the quick-add stays minimal.
  */
 export function MemberEditDialog({
@@ -124,10 +124,7 @@ export function MemberEditDialog({
             />
           </label>
           <label className="space-y-1.5 text-sm font-medium">
-            Sex{" "}
-            <span className="font-normal text-muted-foreground">
-              (growth charts)
-            </span>
+            Sex
             <select
               value={sex}
               onChange={(e) => setSex(e.target.value)}
@@ -215,8 +212,8 @@ export function MemberEditDialog({
               <span className="font-medium">Allow external fact-checking</span>
               <span className="block text-xs font-normal text-muted-foreground">
                 Lets the audit agent search a self-hosted SearXNG instance for
-                guideline checks. Queries are redacted in code: no names,
-                dates, or identifiers are sent. Off unless you opt in.
+                guideline checks. Queries are redacted in code: no names, dates,
+                or identifiers are sent. Off unless you opt in.
               </span>
             </span>
           </label>

@@ -59,7 +59,9 @@ describe("smoke", () => {
 
     expect(screen.getByText("Family Health Manager")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /members/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /chat/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /medicines/i }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /settings/i })).toBeInTheDocument();
     await screen.findByText("test"); // /auth/me resolved into the header
   });
@@ -90,7 +92,6 @@ describe("smoke", () => {
     expect(
       screen.getByRole("group", { name: "Quick actions" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Smart entry")).toBeInTheDocument();
   });
 });
 

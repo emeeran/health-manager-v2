@@ -2,10 +2,8 @@ import {
   ChevronLeft,
   Database,
   Home,
-  MessageCircle,
   Pill,
   Settings,
-  Sparkles,
   Stethoscope,
   Users,
 } from "lucide-react";
@@ -27,8 +25,6 @@ const items: NavItem[] = [
   { to: "/providers", labelKey: "providers", icon: Stethoscope },
   { to: "/medicines", labelKey: "medicines", icon: Pill },
   { to: "/data-hygiene", labelKey: "dataHygiene", icon: Database },
-  { to: "/chat", labelKey: "chat", icon: MessageCircle },
-  { to: "/ai-tools", labelKey: "aiTools", icon: Sparkles },
   { to: "/settings", labelKey: "settings", icon: Settings },
 ];
 

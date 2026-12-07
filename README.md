@@ -1,23 +1,16 @@
 # Family Health Manager v2
 
-Clean-room rebuild of the self-hosted, privacy-first family health record
-manager: AI-powered document extraction, medication tracking with a dosing
-engine, vitals time-series, pediatric growth percentiles, conversational
-health Q&A grounded in your own records, and a full household/role model.
-
-**Status:** feature-complete (parity tasklist phases 0–13 done — see
-`docs/TASKLIST.md`). Shipping checklist in `docs/RELEASE.md`.
+Self-hosted, privacy-first health record manager for you and your family:
+chronic conditions, doctor visits, lab results, prescriptions with a dosing
+engine, vitals trends, and reminders.
 
 ## Stack
 
-| Layer     | Technology                                     |
-|-----------|------------------------------------------------|
-| Backend   | Python 3.11+, FastAPI, SQLAlchemy 2, Alembic   |
-| Frontend  | React 19, Vite, TypeScript strict, Tailwind v4, SWR, React Router 7, PWA |
-| Database  | SQLite (dev / default) / PostgreSQL (prod)     |
-| Desktop   | Tauri 2 shell + PyInstaller sidecar (.deb)     |
-| AI        | Ollama-first, OpenAI-compatible cloud optional; per-household provider config |
-| Packages  | uv (Python — never pip), npm (Node)            |
+| Layer    | Technology                                                    |
+|----------|---------------------------------------------------------------|
+| Backend  | Python 3.11+, FastAPI, SQLAlchemy 2, Alembic, SQLite          |
+| Frontend | React 19, Vite, TypeScript strict, Tailwind v4, SWR, React Router 7, PWA |
+| Packages | uv (Python — never pip), npm (Node)                           |
 
 ## Run (development)
 
@@ -35,41 +28,19 @@ cd backend && uv sync && cd ../frontend && npm ci
 ```
 
 `SECRET_KEY` signs sessions; `ENCRYPTION_KEY` encrypts PHI at rest — they
-are independent on purpose and both must be set. AI works without any
-cloud keys when Ollama is running locally; cloud providers are optional
-and per-household consent-gated (PHI never leaves the box unless the
-household opts in).
+are independent on purpose and both must be set.
 
-### Optional
+## Backup & restore
 
-- **Drug catalog**: the Jan Aushadhi (PMBJP) product list is bundled and
-  seeds on demand: `uv run python -m app.scripts.seed_jan_aushadhi`
-  (refresh with a newer export: `JAN_AUSHADHI_CSV=path uv run python -m
-  app.scripts.seed_jan_aushadhi path/to/products.csv`).
-- **Audit fact-checking (optional)**: reports, health Q&A and chat are
-  audited against the member's records by a second agent; enable external
-  checks by pointing at a SearXNG instance (`WEB_FACTCHECK_ENABLED=true`,
-  `SEARXNG_URL=http://127.0.0.1:8080`). Each member must opt in from their
-  profile; queries are redacted in code (no names, dates, or identifiers).
-  The local audit runs with no external service.
-- **Rate limiting via Redis**: set `REDIS_URL=redis://…` — the in-memory
-  limiter is the default and the automatic fallback if Redis is
-  unreachable.
-- **Voice memos**: `uv add 'faster-whisper'` in `backend/` (optional,
-  local-only transcription; the UI shows an install hint without it).
-- **Push notifications**: set the `WEB_PUSH_*` VAPID vars from
-  `backend/.env.example`.
+Settings → Data creates encrypted archives in `backend/data/backups/`
+(daily by default). Restoring writes the chosen archive name to
+`backend/data/.restore-request`; stop the app and apply it with:
 
-## Install (server / desktop)
+```bash
+cd backend && DATA_DIR=data CONFIG_ENV=.env APP_SVC= uv run ../scripts/restore-archive.sh
+```
 
-- Server: `bash packaging/build-deb.sh` → `health-manager_<version>_all.deb`
-  (installs under `/opt/health-manager`, systemd units + Caddy config
-  included; see `packaging/README.md`).
-- Desktop: `bash packaging/build-desktop-deb.sh` → Tauri shell + sidecar.
-  With `TAURI_SIGNING_PRIVATE_KEY` set it also emits `.deb.sig` for the
-  updater; `packaging/update-manifest.sh` builds the `latest.json` feed
-  (endpoint via `FHM_UPDATE_MANIFEST_URL` / pubkey via `FHM_UPDATE_PUBKEY`,
-  both inert when unset).
+The previous database is kept as `data/backups/backup_prerestore_*.db`.
 
 ## Test & lint
 
@@ -86,6 +57,5 @@ make lint          # ruff + mypy + eslint + tsc
   `app/schemas`, `app/services`); Alembic migrations run on every boot
 - `frontend/` — React SPA (`src/lib/api-client.ts` is the only fetch
   caller) + Playwright e2e in `frontend/e2e`
-- `desktop/` — Tauri 2 shell, PyInstaller onedir sidecar
-- `packaging/` — .deb builds, systemd units, Caddyfile, updater manifest
-- `docs/` — `TASKLIST.md` (parity tracker), `RELEASE.md`, `PLAN.md`
+- `scripts/restore-archive.sh` — applies a pending restore request
+- `docs/PLAN.md` — pinned contracts

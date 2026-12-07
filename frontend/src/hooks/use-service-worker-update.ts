@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { isDesktopApp } from "../lib/desktop";
 
 export interface UseServiceWorkerUpdateResult {
   /** A new service worker is installed and waiting to take control. */
@@ -20,13 +19,10 @@ export interface UseServiceWorkerUpdateResult {
  * reload" toast. The user chooses when to activate it, so we never reload
  * mid-edit.
  *
- * In the Tauri desktop shell — and in the vite dev server — the SW is
- * unregistered entirely and its caches purged. Desktop is served same-origin
- * from the local sidecar backend; dev serves live modules. In both, a
- * persisted SW can only ever serve a stale app shell (its origin-scoped
- * caches survive rebuilds and even a different server taking over the same
- * port), so we self-heal: unregister, purge every cache, reload once.
- * Fresh desktop installs never register one; dev never keeps one.
+ * In the vite dev server the SW is unregistered entirely and its caches
+ * purged: dev serves live modules, and a persisted SW can only ever serve a
+ * stale app shell, so we self-heal: unregister, purge every cache, reload
+ * once. Dev never keeps one.
  */
 export function useServiceWorkerUpdate(): UseServiceWorkerUpdateResult {
   const [updateReady, setUpdateReady] = useState(false);
@@ -39,7 +35,7 @@ export function useServiceWorkerUpdate(): UseServiceWorkerUpdateResult {
       return;
     }
 
-    if (isDesktopApp() || import.meta.env.DEV) {
+    if (import.meta.env.DEV) {
       // Self-heal upgrades: unregister any leftover SW and purge every cache
       // it filled, then reload once so the app never keeps running an old
       // shell. sessionStorage guards against a reload loop.

@@ -15,8 +15,6 @@ export const en = {
     providers: "Providers",
     medicines: "Medicines",
     dataHygiene: "Data hygiene",
-    chat: "Chat",
-    aiTools: "AI tools",
     settings: "Settings",
   },
   header: {
@@ -38,9 +36,6 @@ export const en = {
     tabs: {
       general: "General",
       household: "Household",
-      aiProviders: "AI Providers",
-      twoFactor: "Two-factor",
-      notifications: "Notifications",
       data: "Data",
     },
     general: {
