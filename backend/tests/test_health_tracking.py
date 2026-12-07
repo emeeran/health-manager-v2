@@ -419,6 +419,38 @@ async def test_reminder_scopes_member(auth_client, client):
     assert resp.status_code == 404
 
 
+async def test_reminders_are_household_scoped(auth_client):
+    """Another household can neither list nor modify our reminders."""
+    import httpx
+
+    from app.main import app
+
+    member_id = await _member(auth_client)
+    mine = (
+        await auth_client.post(
+            "/api/v1/reminders",
+            json={"title": "Mine", "member_id": member_id, "remind_at": datetime.now().isoformat()},
+        )
+    ).json()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as intruder:
+        await intruder.post(
+            "/api/v1/auth/register", json={"username": "rem_intruder", "password": "Password1!"}
+        )
+        assert (await intruder.get("/api/v1/reminders")).json() == []
+        patch = await intruder.patch(f"/api/v1/reminders/{mine['id']}", json={"done": True})
+        assert patch.status_code == 404
+        assert (await intruder.delete(f"/api/v1/reminders/{mine['id']}")).status_code == 404
+    assert [r["id"] for r in (await auth_client.get("/api/v1/reminders")).json()] == [mine["id"]]
+
+
+async def test_reminder_requires_member(auth_client):
+    resp = await auth_client.post(
+        "/api/v1/reminders", json={"title": "x", "remind_at": datetime.now().isoformat()}
+    )
+    assert resp.status_code == 422
+
+
 # ── Reference ranges ──────────────────────────────────────────────────
 
 

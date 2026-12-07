@@ -83,9 +83,11 @@ describe("DataSection", () => {
       makeFetchMock((url) =>
         url.endsWith("/database/integrity")
           ? { status: 200, body: HEALTHY }
-          : url.endsWith("/backup/list")
-            ? { status: 200, body: [] }
-            : { status: 200, body: {} },
+          : url.endsWith("/auth/me")
+            ? { status: 200, body: { id: "u1", username: "me", role: "admin" } }
+            : url.endsWith("/backup/list")
+              ? { status: 200, body: [] }
+              : { status: 200, body: {} },
       ),
     );
 
@@ -98,8 +100,28 @@ describe("DataSection", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("sqlite")).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: /backup & restore/i }),
+      await screen.findByRole("region", { name: /backup & restore/i }),
     ).toBeInTheDocument();
+  });
+
+  it("hides backup & restore from non-admin accounts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      makeFetchMock((url) =>
+        url.endsWith("/database/integrity")
+          ? { status: 200, body: HEALTHY }
+          : url.endsWith("/auth/me")
+            ? { status: 200, body: { id: "u2", username: "kid", role: "user" } }
+            : { status: 200, body: [] },
+      ),
+    );
+
+    renderSection();
+
+    await screen.findByText("Database is healthy");
+    expect(
+      screen.queryByRole("region", { name: /backup & restore/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("flags integrity problems with orphan counts", async () => {

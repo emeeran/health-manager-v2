@@ -28,6 +28,7 @@ async def test_process_reminders_fires_and_repeats(auth_client, monkeypatch):
         "/api/v1/reminders",
         json={
             "title": "One-off",
+            "member_id": member["id"],
             "remind_at": (
                 datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5)
             ).isoformat(),

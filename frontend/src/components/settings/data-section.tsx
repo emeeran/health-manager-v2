@@ -1,20 +1,20 @@
 import { AlertTriangle, CheckCircle2, Database, Loader2 } from "lucide-react";
 import useSWR from "swr";
 import { BackupSection } from "./backup-section";
+import { getMe } from "../../lib/api/auth";
 import { getDatabaseIntegrity } from "../../lib/api/database";
+import type { User } from "../../lib/types/auth";
 import type { DatabaseIntegrity } from "../../lib/types/database";
 import { useI18n } from "../../lib/i18n";
 
 /**
- * Data settings: backup/restore (shared with the standalone backup section)
- * plus a read-only database integrity card from GET /database/integrity.
- *
- * NOTE: no destructive "reset household data" control — the v2 backend does
- * not expose a reset endpoint yet (the backup router only has create / list /
- * download / restore-request). Add one here when the backend ships it.
+ * Data settings: a read-only database integrity card plus backup/restore.
+ * Backups hold every household's data, so they are shown to (and allowed
+ * by the backend for) the instance admin only.
  */
 export function DataSection() {
   const { t } = useI18n();
+  const { data: user } = useSWR<User>("/auth/me", getMe);
   return (
     <section
       aria-label={t.settings.data.heading}
@@ -25,7 +25,7 @@ export function DataSection() {
         {t.settings.data.heading}
       </h2>
       <IntegrityCard />
-      <BackupSection />
+      {user?.role === "admin" && <BackupSection />}
     </section>
   );
 }

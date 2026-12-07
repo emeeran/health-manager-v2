@@ -6,7 +6,7 @@ from app.schemas._datetime import UTCDateTime
 
 class ReminderCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    member_id: uuid.UUID | None = None
+    member_id: uuid.UUID
     remind_at: UTCDateTime
     repeat: str = Field(default="none", pattern="^(none|daily|weekly|monthly)$")
     notes: str | None = Field(default=None, max_length=2000)

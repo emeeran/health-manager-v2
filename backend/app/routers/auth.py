@@ -89,7 +89,15 @@ async def register(
     existing = await db.scalar(select(User).where(User.username == body.username))
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "Username already taken")
-    user = User(username=body.username, password_hash=hash_password(body.password))
+    from app.models import UserLevel
+
+    # The first account on an instance administers it (backups/restore).
+    first_user = await db.scalar(select(User.id).limit(1)) is None
+    user = User(
+        username=body.username,
+        password_hash=hash_password(body.password),
+        role=UserLevel.ADMIN.value if first_user else UserLevel.USER.value,
+    )
     db.add(user)
     await db.flush()
     from app.models import HouseholdMember, HouseholdRole

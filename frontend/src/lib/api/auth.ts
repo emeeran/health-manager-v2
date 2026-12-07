@@ -16,6 +16,11 @@ export function login(credentials: Credentials): Promise<User> {
   });
 }
 
+/** The signed-in user. */
+export function getMe(): Promise<User> {
+  return apiRequest<User>("/auth/me");
+}
+
 /** Rotate auth cookies. */
 export function refresh(): Promise<void> {
   return apiRequest<void>("/auth/refresh", { method: "POST" });

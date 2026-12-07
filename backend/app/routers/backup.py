@@ -8,7 +8,12 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, get_household_membership, require_household_admin
+from app.core.deps import (
+    get_current_user,
+    get_household_membership,
+    require_household_admin,
+    require_instance_admin,
+)
 from app.models import Household, User
 from app.services import backup_service
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,18 +41,18 @@ def _settings_dict(household: Household) -> dict:
 
 
 @router.post("/create")
-async def create_backup(_: User = Depends(get_current_user)) -> dict:
+async def create_backup(_: User = Depends(require_instance_admin)) -> dict:
     path = backup_service.create_backup()
     return {"filename": path.name, "size_bytes": path.stat().st_size}
 
 
 @router.get("/list")
-async def list_backups(_: User = Depends(get_current_user)) -> list[dict]:
+async def list_backups(_: User = Depends(require_instance_admin)) -> list[dict]:
     return backup_service.list_backups()
 
 
 @router.get("/download/{filename}")
-async def download_backup(filename: str, _: User = Depends(get_current_user)) -> Response:
+async def download_backup(filename: str, _: User = Depends(require_instance_admin)) -> Response:
     try:
         data = backup_service.read_backup(filename)
     except ValueError as exc:
@@ -92,7 +97,7 @@ async def put_backup_schedule(
 
 
 @router.post("/restore-request", status_code=status.HTTP_202_ACCEPTED)
-async def restore_request(body: RestoreRequest, _: User = Depends(get_current_user)) -> dict:
+async def restore_request(body: RestoreRequest, _: User = Depends(require_instance_admin)) -> dict:
     """Queue a privileged restore — the root pipeline takes over and the
     app restarts on the restored data."""
     try:

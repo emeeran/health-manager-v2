@@ -127,3 +127,18 @@ async def require_household_admin(
     if role != HouseholdRole.ADMIN.value:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Household admin role required")
     return household, role
+
+
+async def require_instance_admin(user: User = Depends(get_current_user)) -> User:
+    """Dependency: 403 unless the caller is the instance admin.
+
+    Instance-wide operations (backup archives hold every household's data)
+    are limited to the instance admin — the first account registered.
+    """
+    from fastapi import HTTPException, status
+
+    from app.models import UserLevel
+
+    if user.role != UserLevel.ADMIN.value:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Instance admin required")
+    return user
