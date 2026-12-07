@@ -20,5 +20,9 @@ cd backend && uv run ruff check --fix .  # lint
 - Tests set env vars in `tests/conftest.py` BEFORE importing `app.main`.
 - Feature branches only; conventional commits; no AI co-author trailers.
 - Scope is deliberately minimal (conditions, visits, labs, prescriptions,
-  appointments, reminders). No AI, desktop shell or packaging — don't reintroduce them
-  without asking.
+  appointments, reminders). No AI or server packaging — don't reintroduce them
+  without asking. The desktop .deb (Tauri shell + PyInstaller sidecar,
+  `packaging/build-desktop-deb.sh`) is back since 2.0.0, deliberately
+  without the auto-updater.
+- Version lives in `backend/pyproject.toml`; `packaging/sync-version.sh`
+  copies it to package.json, Cargo.toml and tauri.conf.json.

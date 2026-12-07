@@ -14,7 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    APP_ENV: str = "development"  # development | production
+    APP_ENV: str = "development"  # development | desktop | production
     SECRET_KEY: str = ""
     DEBUG: bool = True
     ENCRYPTION_KEY: str = ""

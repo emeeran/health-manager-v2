@@ -38,8 +38,9 @@ condition page (`/members/{id}/conditions/{cid}/overview`,
 2FA, share links, web push, Redis rate limiting, security audit log,
 household invitations/roles, insurance, growth, immunizations/vaccinations,
 preventive care, symptoms, voice memos, FHIR/Apple Health import, Jan
-Aushadhi, desktop shell and packaging. Migration `fa1b2c3d4e5f` drops their
-tables/columns; earlier migrations are unchanged.
+Aushadhi, server packaging (systemd/Caddy .deb) and the desktop auto-updater.
+Migration `fa1b2c3d4e5f` drops their tables/columns; earlier migrations are
+unchanged. The desktop .deb itself was restored in 2.0.0.
 
 ## Phases
 
@@ -51,7 +52,7 @@ tables/columns; earlier migrations are unchanged.
 | 3 | Files & views ✅ | thumbnails, PDF handling, record detail UI, timeline, dedup | e2e upload flow (Playwright, passing) |
 | 4 | AI (removed 2026-12) | provider abstraction (Ollama first, then cloud), extraction SSE, verification, prompts | golden-doc eval harness (F1 ≥ 0.70/doc, deterministic fake provider; `--real-ai` mode) |
 | 5 | Health tracking | vitals time-series + charts, labs, pillbox/adherence, PRN/taper/cycle dosing, reminders | — |
-| 6 | Desktop & packaging (removed 2026-12) | Tauri 2 shell + PyInstaller onedir sidecar; server .deb, systemd units, Caddyfile | both .debs build (server deb's staged venv runs; frozen sidecar serves SPA + passes auth; desktop deb embeds the sidecar resource) |
+| 6 | Desktop & packaging (server .deb + updater removed 2026-12; desktop .deb restored in 2.0.0) | Tauri 2 shell + PyInstaller onedir sidecar; server .deb, systemd units, Caddyfile | both .debs build (server deb's staged venv runs; frozen sidecar serves SPA + passes auth; desktop deb embeds the sidecar resource) |
 | 7 | Breadth ✅ | 2FA, share links, backup/restore + root restore pipeline, chat, web push, reports/insights (smart report + pre-consultation), RAG grounding (local FTS5 index, seeded from your own PDF), scheduler jobs (missed-dose sweep, reminder dispatch + push, token prune) | 107 backend tests; RAG + reports verified live against Ollama |
 
 ## Non-negotiables carried over

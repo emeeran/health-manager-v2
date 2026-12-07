@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isDesktopApp } from "../lib/desktop";
 
 export interface UseServiceWorkerUpdateResult {
   /** A new service worker is installed and waiting to take control. */
@@ -35,7 +36,9 @@ export function useServiceWorkerUpdate(): UseServiceWorkerUpdateResult {
       return;
     }
 
-    if (import.meta.env.DEV) {
+    // The desktop webview loads the app from the local backend: a service
+    // worker there only serves stale shells after upgrades, so never keep one.
+    if (isDesktopApp() || import.meta.env.DEV) {
       // Self-heal upgrades: unregister any leftover SW and purge every cache
       // it filled, then reload once so the app never keeps running an old
       // shell. sessionStorage guards against a reload loop.

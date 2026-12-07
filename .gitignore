@@ -39,3 +39,11 @@ frontend/dist/
 
 # e2e backend working dir (isolated data/)
 backend/.e2e/
+
+# Desktop build outputs
+desktop/binaries/*
+!desktop/binaries/.gitkeep
+desktop/target/
+desktop/gen/
+backend/build/
+backend/dist/

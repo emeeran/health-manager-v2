@@ -62,6 +62,21 @@ cd backend && DATA_DIR=data CONFIG_ENV=.env APP_SVC= uv run ../scripts/restore-a
 
 The previous database is kept as `data/backups/backup_prerestore_*.db`.
 
+## Desktop app (.deb)
+
+```bash
+packaging/build-desktop-deb.sh             # needs a committed (clean) tree
+HM_CLEAN_CARGO=1 packaging/build-desktop-deb.sh   # also rebuild Rust from scratch
+sudo apt install ./desktop/target/release/bundle/deb/*_2.0.0_amd64.deb
+```
+
+The app window starts a bundled backend on 127.0.0.1 and keeps its data in
+`~/.local/share/com.healthmanager.v2/` (`data/health.db`, attachments,
+backups; secrets in `config.env`, where settings such as `BACKUP_COPY_DIR`
+can be added). There is no auto-updater: install a newer .deb to upgrade.
+Restores requested from Settings are applied by `scripts/restore-archive.sh`
+with the app closed.
+
 ## Test & lint
 
 ```bash
