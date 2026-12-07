@@ -12,17 +12,6 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
-    code: str | None = None  # TOTP or backup code when 2FA is enabled
-
-
-class TwoFactorLoginRequest(BaseModel):
-    username: str
-    password: str
-    code: str
-
-
-class TwoFactorCodeRequest(BaseModel):
-    code: str = Field(min_length=6, max_length=20)
 
 
 class UserResponse(BaseModel):

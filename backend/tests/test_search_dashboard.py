@@ -6,7 +6,6 @@ app/models/__init__.py and app/main.py wiring, so the tests mount the
 routers themselves, idempotently).
 """
 
-import uuid
 from datetime import date, timedelta
 
 import pytest_asyncio
@@ -152,25 +151,6 @@ async def test_reindex_refreshes_stale_mirror(api):
     assert await _search(api, "migraine") == []
 
 
-async def test_symptoms_are_mirrored(api, session_factory):
-    asha = await _create_member(api, "Asha")
-    from app.models import SymptomEntry
-
-    async with session_factory() as session:
-        session.add(
-            SymptomEntry(
-                member_id=uuid.UUID(asha["id"]),
-                symptom="nausea",
-                severity="moderate",
-                started_at=date(2026, 4, 20),
-            )
-        )
-        await session.commit()
-    await _reindex(api)
-    hits = await _search(api, "nausea")
-    assert hits and hits[0]["row_type"] == "symptom"
-
-
 # ── dashboard ─────────────────────────────────────────────────────────
 
 
@@ -191,7 +171,6 @@ async def test_dashboard_empty_household(api):
         "moderate_risk_members": 0,
         "low_risk_members": 0,
     }
-    assert body["vaccination_status"] == {"total_vaccinations": 0, "overdue_count": 0}
 
 
 async def test_dashboard_scores_alerts_activity(api, session_factory):
@@ -254,16 +233,6 @@ async def test_dashboard_scores_alerts_activity(api, session_factory):
         json={"substance": "Penicillin", "severity": "severe"},
     )
     assert resp.status_code == 201, resp.text
-    # Overdue booster → alert.
-    resp = await api.post(
-        f"/api/v1/members/{asha['id']}/vaccinations",
-        json={
-            "name": "Tetanus",
-            "date_administered": "2020-01-10",
-            "booster_due_date": "2025-12-01",
-        },
-    )
-    assert resp.status_code in (200, 201), resp.text
     # Active condition episode → conditions_management penalty.
     resp = await api.post(
         f"/api/v1/members/{asha['id']}/conditions",
@@ -293,12 +262,11 @@ async def test_dashboard_scores_alerts_activity(api, session_factory):
     assert score["score_breakdown"]["bmi"]["score"] < 20
     assert body["members"][0]["health_score"] == score["health_score"]
 
-    # Alerts: abnormal lab, allergy conflict, overdue booster.
+    # Alerts: abnormal lab, allergy conflict.
     alert_types = {a["alert_type"] for a in body["alerts"]}
     assert {
         "abnormal_lab",
         "allergy_conflict",
-        "overdue_booster",
     } <= alert_types
     lab_alert = next(a for a in body["alerts"] if a["alert_type"] == "abnormal_lab")
     assert lab_alert["member_name"] == "Asha"
@@ -310,10 +278,9 @@ async def test_dashboard_scores_alerts_activity(api, session_factory):
     kinds = {item["kind"] for item in body["activity_feed"]}
     assert {"record", "lab", "vital"} <= kinds
 
-    # Medication summary + vaccination status.
+    # Medication summary.
     assert body["medication_summary"]["total_active_medications"] == 2
     assert body["medication_summary"]["members_with_medications"] == 1
-    assert body["vaccination_status"] == {"total_vaccinations": 1, "overdue_count": 1}
 
     # Risk summary reflects the computed score.
     assert sum(body["risk_summary"].values()) == 1

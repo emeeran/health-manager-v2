@@ -16,23 +16,7 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECRET_KEY", secrets.token_urlsafe(32))
 # ENCRYPTION_KEY must be a valid Fernet key (44-char urlsafe base64).
 os.environ.setdefault("ENCRYPTION_KEY", base64.urlsafe_b64encode(os.urandom(32)).decode())
-os.environ.setdefault("CMDT_ENABLED", "false")
 os.environ.setdefault("ALLOW_REGISTRATION", "true")
-# AI must never reach a real provider from tests: point Ollama at a
-# closed port and FORCE cloud keys empty (env vars beat the developer's
-# backend/.env, which may hold real keys).
-os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:1"
-os.environ["GROQ_API_KEY"] = ""
-# Same for the additional OpenAI-compatible slots (developer .env may hold
-# real keys; tests must never see a cloud provider unless they patch one in).
-for _provider in ("GEMINI", "ZAI", "DEEPSEEK", "MISTRAL", "OPENROUTER", "HUGGINGFACE"):
-    os.environ[f"{_provider}_API_KEY"] = ""
-# Web push off in tests even when the developer's .env has VAPID keys.
-os.environ["WEB_PUSH_ENABLED"] = "false"
-os.environ["WEB_PUSH_VAPID_PRIVATE_KEY"] = ""
-os.environ["WEB_PUSH_VAPID_PUBLIC_KEY"] = ""
-# RAG off by default in test suite (tests that check grounding monkeypatch it in).
-os.environ["RAG_INDEX_PATH"] = "/tmp/non-existent-hmv2-test-rag.sqlite"
 # Ops middleware: keep the suite under the rate limits (each test's requests
 # share one client IP, so the real 100/10 caps would trip across tests).
 # Rate-limit behaviour itself is tested in test_ops_jobs.py against a mini
@@ -53,13 +37,6 @@ from app.core.database import Base, engine  # noqa: E402
 @pytest_asyncio.fixture(autouse=True)
 async def db_tables():
     from app import models  # noqa: F401
-
-    # Fresh provider-health cache per test — it is module-global, and a
-    # test exercising failover (a dead verifier key) must not leave that
-    # provider marked unhealthy for every test that follows.
-    from app.services.ai import router as ai_router
-
-    ai_router.health_cache._state.clear()
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)

@@ -6,7 +6,7 @@ with the same Fernet key as everything else.
 
 Restore cannot safely swap the DB under a running app — the app writes a
 request file (`.restore-request`) and the ROOT restore pipeline
-(packaging/restore-archive.sh + systemd path unit) stops the services,
+(scripts/restore-archive.sh, run by hand or from a systemd path unit) stops the services,
 verifies the staged DB, swaps, and restarts. That privileged script is
 exercised by its own test with env overrides.
 """

@@ -6,13 +6,7 @@ a tiered request-size limiter, and sliding-window rate limits (general +
 stricter auth tier).
 
 Deviations from v1, deliberate:
-- Redis is opt-in via REDIS_URL (read from the env directly, like the other
-  knobs here). Unset — the default — the limiter is purely in-memory and the
-  redis package is never imported. Set, hits live in Redis sorted sets
-  (one ZSET per key); if Redis is unreachable on first use the limiter logs
-  a warning once and falls back to in-memory for the process lifetime
-  (surfaced as rate_limit_backend="memory-fallback"). A Redis outage can
-  never 500 a request.
+- Rate limiting is in-memory only (single-process app).
 - Limits and size caps come from the environment with v1's numbers as
   defaults (config.py is frozen this phase): RATE_LIMIT_GENERAL=100,
   RATE_LIMIT_AUTH=10, RATE_LIMIT_WINDOW_SECONDS=60, MAX_REQUEST_SIZE_MB=50,
@@ -22,13 +16,10 @@ Deviations from v1, deliberate:
 """
 
 import logging
-import math
-import os
 import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Awaitable
-from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -103,98 +94,6 @@ class SlidingWindowRateLimiter:
         return True, 0
 
 
-def _create_redis_client(redis_url: str) -> Any:
-    """Build the async redis client. Imported lazily so that a deployment
-    without REDIS_URL never pays for (or even imports) the redis package."""
-    import redis.asyncio as aioredis
-
-    return aioredis.from_url(redis_url, decode_responses=True)
-
-
-class RedisSlidingWindowRateLimiter:
-    """Sliding-window limiter over Redis sorted sets — one ZSET per key.
-
-    Scores are wall-clock timestamps (Redis is shared across processes, so
-    ``time.monotonic()`` is meaningless there). Each check runs
-    ZREMRANGEBYSCORE + ZCARD in one MULTI pipeline, and — when allowed —
-    ZADD + EXPIRE in a second. The two pipelines are not jointly atomic,
-    which is deliberate: a family-scale deployment tolerates the tiny
-    over-admission race at burst time, and a denied request never consumes
-    a slot. A Lua script would close the gap; not worth it here.
-
-    Graceful degradation: the client is constructed on first use; any
-    failure (missing package, connect, timeout, command error) flips
-    ``backend`` to "memory-fallback", warns once, and permanently routes
-    every later check through the in-memory limiter. A Redis outage can
-    never 500 a request.
-    """
-
-    def __init__(
-        self,
-        redis_url: str,
-        limit: int,
-        window_seconds: float = 60.0,
-        *,
-        client_factory: Callable[[str], Any] | None = None,
-        clock: Callable[[], float] = time.time,
-        on_fallback: Callable[[], None] | None = None,
-    ) -> None:
-        self.limit = limit
-        self.window_seconds = window_seconds
-        self.backend = "redis"
-        self._redis_url = redis_url
-        self._client_factory = client_factory or _create_redis_client
-        self._clock = clock
-        self._on_fallback = on_fallback
-        self._client: Any | None = None
-        self._fallback = SlidingWindowRateLimiter(limit, window_seconds)
-        self._warned = False
-
-    async def check(self, key: str) -> tuple[bool, int]:
-        if self.backend != "redis":
-            return await self._fallback.check(key)
-        try:
-            return await self._check_redis(key)
-        except Exception as exc:
-            self.backend = "memory-fallback"
-            if self._on_fallback is not None:
-                self._on_fallback()
-            if not self._warned:
-                self._warned = True
-                logger.warning(
-                    "rate limiter: redis unavailable (%s) — falling back to "
-                    "in-memory limits for the process lifetime",
-                    exc,
-                )
-            return await self._fallback.check(key)
-
-    async def _check_redis(self, key: str) -> tuple[bool, int]:
-        client = self._client
-        if client is None:
-            client = self._client = self._client_factory(self._redis_url)
-        now = self._clock()
-        window_start = now - self.window_seconds
-
-        async with client.pipeline(transaction=True) as pipe:
-            pipe.zremrangebyscore(key, "-inf", window_start)
-            pipe.zcard(key)
-            results = await pipe.execute()
-        if int(results[1]) >= self.limit:
-            oldest = await client.zrange(key, 0, 0, withscores=True)
-            if oldest:
-                retry_after = max(1, int(float(oldest[0][1]) + self.window_seconds - now) + 1)
-            else:
-                retry_after = 1
-            return False, retry_after
-
-        async with client.pipeline(transaction=True) as pipe:
-            # Member must be unique per hit; the score is what counts.
-            pipe.zadd(key, {f"{now}:{uuid.uuid4().hex}": now})
-            pipe.expire(key, max(1, math.ceil(self.window_seconds)))
-            await pipe.execute()
-        return True, 0
-
-
 class RequestIdMiddleware(BaseHTTPMiddleware):
     """Echo a unique X-Request-ID on every response, honoring an incoming one."""
 
@@ -212,7 +111,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     (Tailwind/React inline styles), data:/blob: images (thumbnails), and
     same-origin-only framing so the in-app document viewer keeps working
     while foreign sites can't embed us. HSTS only when ``hsts`` is set
-    (production) — dev and desktop run plain http://localhost.
+    (production) — dev runs plain http://localhost.
     """
 
     def __init__(self, app, *, hsts: bool = False):  # noqa: ANN001
@@ -281,33 +180,11 @@ def configure_middleware(app: FastAPI, *, hsts: bool | None = None) -> None:
 
     # Rate limiters live on app.state so tests can retune limits in place.
     window = get_settings().RATE_LIMIT_WINDOW_SECONDS
-    redis_url = os.environ.get("REDIS_URL", "")
-    if redis_url:
-        # Redis backend; both tiers degrade together if Redis is unreachable.
-        def _mark_fallback() -> None:
-            app.state.rate_limit_backend = "memory-fallback"
-
-        app.state.general_rate_limiter = RedisSlidingWindowRateLimiter(
-            redis_url,
-            get_settings().RATE_LIMIT_GENERAL,
-            window,
-            on_fallback=_mark_fallback,
-        )
-        app.state.auth_rate_limiter = RedisSlidingWindowRateLimiter(
-            redis_url,
-            get_settings().RATE_LIMIT_AUTH,
-            window,
-            on_fallback=_mark_fallback,
-        )
-        app.state.rate_limit_backend = "redis"
-    else:
-        app.state.general_rate_limiter = SlidingWindowRateLimiter(
-            get_settings().RATE_LIMIT_GENERAL, window
-        )
-        app.state.auth_rate_limiter = SlidingWindowRateLimiter(
-            get_settings().RATE_LIMIT_AUTH, window
-        )
-        app.state.rate_limit_backend = "memory"
+    app.state.general_rate_limiter = SlidingWindowRateLimiter(
+        get_settings().RATE_LIMIT_GENERAL, window
+    )
+    app.state.auth_rate_limiter = SlidingWindowRateLimiter(get_settings().RATE_LIMIT_AUTH, window)
+    app.state.rate_limit_backend = "memory"
 
     @app.middleware("http")
     async def size_limit_and_rate_limit(

@@ -16,7 +16,6 @@ from app.schemas.filename_check import (
     FilenameMatch,
 )
 from app.schemas.record import (
-    ApplyExtraction,
     RecordBulkDeleteRequest,
     RecordBulkDeleteResponse,
     RecordCreate,
@@ -31,10 +30,7 @@ from app.services.dedup_service import (
     SelfMergeError,
     compute_content_hash,
 )
-from app.services.extraction_apply import (
-    normalize_clinical_data,
-    persist_clinical_data,
-)
+from app.services.clinical_data import normalize_clinical_data
 from app.services.visit_link import apply_visit_autofill, find_linked_visit
 
 
@@ -286,65 +282,6 @@ async def update_record(
     await db.flush()
     await db.refresh(record)
     return _to_response(record, await _provider_name(record, user, db))
-
-
-@router.post("/{record_id}/apply-extraction")
-async def apply_extraction_to_record(
-    member_id: uuid.UUID,
-    record_id: uuid.UUID,
-    body: ApplyExtraction,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    """Persist an extraction result onto a record.
-
-    Saves the structured payload as the record's clinical_data (the
-    "structured data saved alongside the original"), creates LabResult /
-    VitalMeasurement rows for its labs and vitals, and fills summary /
-    diagnosis / record_date / doctor_name when provided.
-
-    Merges per-key rather than replacing: a record built from several
-    documents (Rx then lab report) accumulates — an empty section in the
-    new payload never erases data a previous document contributed.
-    """
-    record = await _get_record_scoped(member_id, record_id, user, db)
-    if body.summary is not None:
-        record.summary = body.summary
-    if body.diagnosis is not None:
-        record.diagnosis = body.diagnosis
-    if body.record_date is not None:
-        record.record_date = body.record_date
-    if body.doctor_name is not None:
-        record.doctor_name = body.doctor_name
-    existing: dict = {}
-    if record.clinical_data:
-        try:
-            existing = json.loads(record.clinical_data)
-        except ValueError:
-            existing = {}
-    # Advice mis-filed into object sections (diet text under medications…)
-    # is rehomed before merging so stored data stays homogeneous.
-    normalized = normalize_clinical_data(body.clinical_data)
-    merged = dict(existing)
-    for key, value in normalized.items():
-        # Empty sections don't clobber what earlier documents contributed.
-        if value is None or value == [] or value == "":
-            continue
-        merged[key] = value
-    record.clinical_data = json.dumps(merged)
-    labs_created, vitals_created = await persist_clinical_data(
-        db, member_id, record.id, record.record_date, normalized
-    )
-    # Content-addressing: the clinical payload is a hash input.
-    record.content_hash = compute_content_hash(
-        record.record_type, record.record_date, normalized
-    )
-    await db.flush()
-    return {
-        "record_id": str(record.id),
-        "labs_created": labs_created,
-        "vitals_created": vitals_created,
-    }
 
 
 @router.post("/delete-many", response_model=RecordBulkDeleteResponse)

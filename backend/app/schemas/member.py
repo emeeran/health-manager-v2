@@ -43,12 +43,6 @@ class MemberUpdate(BaseModel):
     emergency_contact_phone: str | None = Field(default=None, max_length=40)
 
 
-class MedicationMergeSuggestion(BaseModel):
-    """AI-merged current-medications text — the client decides to keep it."""
-
-    suggestion: str
-
-
 class MemberResponse(BaseModel):
     id: uuid.UUID
     household_id: uuid.UUID

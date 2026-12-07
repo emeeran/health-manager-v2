@@ -7,7 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.insurance import ClaimStatus
 from app.schemas._datetime import UTCDateTime
 
 
@@ -59,67 +58,6 @@ class AssignmentResponse(BaseModel):
     hospital: str | None
     uhid: str | None
     created_at: UTCDateTime
-
-
-# ── Insurance ─────────────────────────────────────────────────────────
-
-
-class PolicyCreate(BaseModel):
-    insurer: str = Field(min_length=1, max_length=200)
-    plan_name: str | None = Field(default=None, max_length=200)
-    policy_number: str = Field(min_length=1, max_length=100)
-    sum_insured: float | None = Field(default=None, ge=0)
-    valid_till: date | None = None
-    notes: str | None = Field(default=None, max_length=2000)
-
-
-class PolicyUpdate(BaseModel):
-    insurer: str | None = Field(default=None, min_length=1, max_length=200)
-    plan_name: str | None = Field(default=None, max_length=200)
-    policy_number: str | None = Field(default=None, min_length=1, max_length=100)
-    sum_insured: float | None = Field(default=None, ge=0)
-    valid_till: date | None = None
-    notes: str | None = Field(default=None, max_length=2000)
-
-
-class PolicyResponse(BaseModel):
-    id: uuid.UUID
-    member_id: uuid.UUID
-    insurer: str
-    plan_name: str | None
-    policy_number: str
-    sum_insured: float | None
-    valid_till: date | None
-    notes: str | None
-    created_at: UTCDateTime
-
-    model_config = {"from_attributes": True}
-
-
-class ClaimCreate(BaseModel):
-    amount: float = Field(ge=0)
-    claimed_on: date
-    status: ClaimStatus = ClaimStatus.SUBMITTED
-    description: str | None = Field(default=None, max_length=2000)
-
-
-class ClaimUpdate(BaseModel):
-    amount: float | None = Field(default=None, ge=0)
-    claimed_on: date | None = None
-    status: ClaimStatus | None = None
-    description: str | None = Field(default=None, max_length=2000)
-
-
-class ClaimResponse(BaseModel):
-    id: uuid.UUID
-    policy_id: uuid.UUID
-    amount: float
-    status: str
-    claimed_on: date
-    description: str | None
-    created_at: UTCDateTime
-
-    model_config = {"from_attributes": True}
 
 
 # ── Emergency card + history ──────────────────────────────────────────

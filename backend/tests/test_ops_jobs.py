@@ -183,16 +183,6 @@ async def test_detect_anomalies_glucose_high(auth_client):
 # ── AI provider probe ─────────────────────────────────────────────────────
 
 
-async def test_check_ai_providers_safe_and_repeatable():
-    from app.core import jobs
-
-    first = await jobs.check_ai_providers()
-    # conftest points Ollama at a closed port and empties cloud keys.
-    assert first.get("ollama") is False
-    second = await jobs.check_ai_providers()
-    assert second == first
-
-
 # ── Backup rotation / state / round-trip ─────────────────────────────────
 
 
@@ -357,60 +347,6 @@ async def test_verify_file_integrity_round_trip(auth_client):
 
 
 # ── Web push dispatch ─────────────────────────────────────────────────────
-
-
-async def test_dispatch_web_push_disabled_noop(auth_client):
-    from app.core import jobs
-
-    assert (await jobs.dispatch_web_push())["disabled"] is True
-    assert (await jobs.dispatch_web_push())["disabled"] is True  # double run
-
-
-async def test_dispatch_pending_watermark_prunes_dispatched(auth_client, monkeypatch):
-    from sqlalchemy import select
-
-    from app.models import Household, PushSubscription
-    from app.services import web_push_service
-    from app.services.notifications import create_notification
-
-    monkeypatch.setattr(web_push_service, "push_configured", lambda: True)
-    resp = await auth_client.post(
-        "/api/v1/notifications/push/subscribe",
-        json={
-            "endpoint": "https://push.example/op1",
-            "keys": {"p256dh": "k", "auth": "a"},
-        },
-    )
-    assert resp.status_code == 201, resp.text
-
-    sends: list[str] = []
-
-    def fake_send(subscription, title, message):
-        sends.append(title)
-        return True, False
-
-    monkeypatch.setattr(web_push_service, "send_to_subscription", fake_send)
-
-    async with SessionLocal() as db:
-        household = (await db.scalars(select(Household))).one()
-        create_notification(db, household_id=household.id, title="Watermark check", body="b")
-        await db.commit()
-
-    async with SessionLocal() as db:
-        result1 = await web_push_service.dispatch_pending(db)
-    assert result1["delivered"] == 1
-    assert sends == ["Watermark check"]
-
-    # Second run: the watermark advanced past the dispatched notification, so
-    # nothing is re-sent ("prune dispatched watermarks" semantics).
-    async with SessionLocal() as db:
-        result2 = await web_push_service.dispatch_pending(db)
-    assert result2["delivered"] == 0
-    assert sends == ["Watermark check"]
-
-    async with SessionLocal() as db:
-        sub = (await db.scalars(select(PushSubscription))).one()
-        assert sub.last_pushed_at is not None
 
 
 # ── Scheduler single-instance lock ────────────────────────────────────────

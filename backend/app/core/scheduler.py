@@ -99,18 +99,6 @@ def start_scheduler() -> AsyncIOScheduler | None:
         jobs.weekly_digest, "cron", day_of_week="mon", hour=8, minute=0, id="weekly_digest"
     )
     _scheduler.add_job(
-        jobs.dispatch_web_push,
-        "interval",
-        seconds=get_settings().WEB_PUSH_DISPATCH_SECONDS,
-        id="dispatch_web_push",
-    )
-    _scheduler.add_job(
-        jobs.check_ai_providers,
-        "interval",
-        minutes=get_settings().AI_PROVIDER_CHECK_MINUTES,
-        id="check_ai_providers",
-    )
-    _scheduler.add_job(
         jobs.detect_anomalies,
         "interval",
         hours=get_settings().ANOMALY_SCAN_HOURS,
@@ -135,22 +123,6 @@ def start_scheduler() -> AsyncIOScheduler | None:
         minutes=get_settings().BACKUP_TICK_MINUTES,
         id="backup_database",
     )
-    # Self-gating: ticks on a cadence, no-ops unless the Settings toggle is on.
-    _scheduler.add_job(
-        jobs.crawl_medicine_catalog,
-        "interval",
-        minutes=get_settings().MEDICINE_CRAWL_BATCH_MINUTES,
-        id="crawl_medicine_catalog",
-    )
-    # Self-gating: registered only when a dataset URL is configured; the job
-    # itself is also inert-safe if the URL disappears between restarts.
-    if settings.JAN_AUSHADHI_DATASET_URL:
-        _scheduler.add_job(
-            jobs.refresh_drug_catalog,
-            "interval",
-            hours=max(1, settings.JAN_AUSHADHI_REFRESH_DAYS) * 24,
-            id="refresh_drug_catalog",
-        )
     _scheduler.start()
     logger.info("scheduler started (%d jobs)", len(_scheduler.get_jobs()))
     return _scheduler

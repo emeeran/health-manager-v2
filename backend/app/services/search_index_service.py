@@ -25,7 +25,6 @@ from app.models import (
     HealthRecord,
     LabResult,
     Medication,
-    SymptomEntry,
     VitalMeasurement,
 )
 from app.models.search_mirror import SearchMirror
@@ -36,10 +35,6 @@ FTS_TABLE = "search_fts"
 
 # Mirror digest cap — a digest, not a full PHI dump.
 _DIGEST_MAX_CHARS = 4000
-
-# Vaccinations are deliberately not mirrored: their searchable surface
-# (name / booster dates) is served by the dashboard's vaccination_status.
-
 
 def _fts_create_ddl() -> str:
     return (
@@ -243,22 +238,6 @@ async def _reindex_household(db: AsyncSession, household_id: uuid.UUID) -> int:
     for a in allergies:
         body = " ".join(p for p in (a.substance, a.severity, a.reaction or "") if p)
         await _add("allergy", a.id, a.member_id, a.substance, body)
-
-    symptoms = (
-        await db.scalars(select(SymptomEntry).where(SymptomEntry.member_id.in_(member_ids)))
-    ).all()
-    for s in symptoms:
-        body = " ".join(
-            p
-            for p in (
-                s.symptom,
-                s.severity,
-                s.notes or "",
-                s.started_at.isoformat() if s.started_at else "",
-            )
-            if p
-        )
-        await _add("symptom", s.id, s.member_id, s.symptom, body)
 
     return count
 

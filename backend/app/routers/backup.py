@@ -11,7 +11,6 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, get_household_membership, require_household_admin
 from app.models import Household, User
 from app.services import backup_service
-from app.services.audit import record_audit
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/backup", tags=["backup"])
@@ -88,13 +87,6 @@ async def put_backup_schedule(
     settings = _settings_dict(household)
     settings["backup_schedule"] = body.schedule
     household.settings_json = json.dumps(settings)
-    record_audit(
-        db,
-        action="household.backup_schedule",
-        household_id=household.id,
-        detail=body.schedule,
-        ip=request.client.host if request.client else None,
-    )
     await db.flush()
     return {"schedule": body.schedule}
 

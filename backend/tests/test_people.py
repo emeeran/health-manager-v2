@@ -158,61 +158,6 @@ async def test_record_can_reference_provider(auth_client):
 # ── insurance ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_policy_and_claim_lifecycle(auth_client, session_factory):
-    member = await _create_member(auth_client, "Insured")
-
-    policy = await auth_client.post(
-        f"/api/v1/members/{member['id']}/insurance/policies",
-        json={
-            "insurer": "Star Health",
-            "plan_name": "Family Optima",
-            "policy_number": "POL-123456",
-            "sum_insured": 500000,
-            "valid_till": "2027-03-31",
-        },
-    )
-    assert policy.status_code == 201, policy.text
-    assert policy.json()["policy_number"] == "POL-123456"
-
-    # Policy number encrypted at rest (raw SQL — ORM reads decrypt).
-    from sqlalchemy import text
-
-    async with session_factory() as session:
-        raw = await session.execute(text("SELECT policy_number FROM insurance_policies LIMIT 1"))
-        assert raw.scalar_one().startswith("gAAAA")
-
-    policy_id = policy.json()["id"]
-    claim = await auth_client.post(
-        f"/api/v1/members/{member['id']}/insurance/policies/{policy_id}/claims",
-        json={
-            "amount": 12500.50,
-            "claimed_on": "2026-11-01",
-            "description": "Hospitalisation",
-        },
-    )
-    assert claim.status_code == 201
-    claim_id = claim.json()["id"]
-
-    advanced = await auth_client.patch(
-        f"/api/v1/members/{member['id']}/insurance/policies/{policy_id}/claims/{claim_id}",
-        json={"status": "approved"},
-    )
-    assert advanced.json()["status"] == "approved"
-
-    claims = (
-        await auth_client.get(
-            f"/api/v1/members/{member['id']}/insurance/policies/{policy_id}/claims"
-        )
-    ).json()
-    assert len(claims) == 1 and claims[0]["status"] == "approved"
-
-    removed = await auth_client.delete(
-        f"/api/v1/members/{member['id']}/insurance/policies/{policy_id}"
-    )
-    assert removed.status_code == 204
-
-
 # ── emergency card ────────────────────────────────────────────────────
 
 

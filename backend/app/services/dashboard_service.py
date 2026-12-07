@@ -2,9 +2,7 @@
 
 Ported from v1's dashboard_service + health_score_service (core slice:
 health scores, alerts, activity, family strip). Adaptations to v2's
-domain model are noted inline; v1's preventive-care and vaccination
-sections are omitted because v2 has no PreventiveCareService or
-Vaccination model yet. Every number here is computed from the DB in
+domain model are noted inline. Every number here is computed from the DB in
 code — no model inference involved.
 """
 
@@ -18,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     Allergy,
     ConditionEpisode,
-    Conversation,
     FamilyMember,
     HealthRecord,
     Household,
@@ -27,7 +24,6 @@ from app.models import (
     Notification,
     Provider,
     Reminder,
-    Vaccination,
     VitalMeasurement,
     VitalType,
 )
@@ -166,10 +162,6 @@ class DashboardService:
         if not members:
             return {
                 "alerts": [],
-                "vaccination_status": {
-                    "total_vaccinations": 0,
-                    "overdue_count": 0,
-                },
                 "medication_summary": {
                     "total_active_medications": 0,
                     "members_with_medications": 0,
@@ -189,7 +181,6 @@ class DashboardService:
                 "unread_notifications": 0,
                 "upcoming_reminders": [],
                 "recent_records": [],
-                "conversations_count": 0,
             }
 
         # --- Batch reads (one shared AsyncSession — sequential by design) ---
@@ -228,13 +219,6 @@ class DashboardService:
         allergies = list(
             await self.db.scalars(select(Allergy).where(Allergy.member_id.in_(member_ids)))
         )
-        vaccinations = list(
-            await self.db.scalars(select(Vaccination).where(Vaccination.member_id.in_(member_ids)))
-        )
-        overdue_boosters = [
-            v for v in vaccinations if v.booster_due_date is not None and v.booster_due_date < today
-        ]
-
         alerts = await self._alerts(
             household_id,
             members,
@@ -242,7 +226,6 @@ class DashboardService:
             labs=labs,
             meds=meds,
             allergies=allergies,
-            overdue_boosters=overdue_boosters,
         )
 
         # --- Per-member health scores ---
@@ -348,14 +331,6 @@ class DashboardService:
             )
             or 0
         )
-        conversations_count = (
-            await self.db.scalar(
-                select(func.count())
-                .select_from(Conversation)
-                .where(Conversation.household_id == household_id)
-            )
-            or 0
-        )
         reminders = list(
             await self.db.scalars(
                 select(Reminder)
@@ -383,10 +358,6 @@ class DashboardService:
 
         return {
             "alerts": alerts,
-            "vaccination_status": {
-                "total_vaccinations": len(vaccinations),
-                "overdue_count": len(overdue_boosters),
-            },
             "medication_summary": {
                 "total_active_medications": len(active_meds),
                 "members_with_medications": len({m.member_id for m in active_meds}),
@@ -431,7 +402,6 @@ class DashboardService:
                 for r in reminders
             ],
             "recent_records": recent_records,
-            "conversations_count": conversations_count,
         }
 
     # ── pieces ────────────────────────────────────────────────────────
@@ -515,32 +485,10 @@ class DashboardService:
         labs: list[LabResult],
         meds: list[Medication],
         allergies: list[Allergy],
-        overdue_boosters: list[Vaccination],
     ) -> list[dict]:
-        """Deterministic alerts: overdue boosters, abnormal labs,
-        allergy-med conflicts."""
+        """Deterministic alerts: abnormal labs, allergy-med conflicts."""
         name_of = {m.id: m.name for m in members}
         alerts: list[dict] = []
-
-        # Overdue boosters.
-        for vacc in overdue_boosters:
-            due = vacc.booster_due_date
-            if due is None:  # the caller filters these; guard for the type
-                continue
-            alerts.append(
-                {
-                    "id": f"booster-{vacc.id}",
-                    "member_id": str(vacc.member_id),
-                    "member_name": name_of.get(vacc.member_id, "—"),
-                    "alert_type": "overdue_booster",
-                    "severity": "medium",
-                    "title": f"{vacc.name} booster overdue",
-                    "message": (f"Booster for {vacc.name} was due {due.isoformat()}"),
-                    "test_name": None,
-                    "value": due.isoformat(),
-                    "reference": None,
-                }
-            )
 
         # Abnormal labs in the recent window.
         for lab in labs:

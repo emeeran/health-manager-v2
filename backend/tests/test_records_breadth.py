@@ -22,14 +22,10 @@ def _test_app() -> FastAPI:
         allergies,
         auth,
         conditions,
-        growth,
-        immunizations,
         labs,
         medications,
         members,
         records,
-        symptoms,
-        vaccinations,
         vitals,
     )
 
@@ -44,10 +40,6 @@ def _test_app() -> FastAPI:
         conditions.router,
         allergies.router,
         allergies.conflicts_router,
-        symptoms.router,
-        vaccinations.router,
-        immunizations.router,
-        growth.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app
@@ -312,223 +304,10 @@ async def test_allergy_conflict_matching(auth_api):
 # ── symptoms ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_symptom_crud_and_correlations(auth_api):
-    c = auth_api
-    member = await _member(c)
-
-    fever = (
-        await c.post(
-            f"/api/v1/members/{member['id']}/symptoms",
-            json={"symptom": "Fever", "severity": "moderate", "started_at": "2026-01-10"},
-        )
-    ).json()
-    assert fever["symptom"] == "fever"  # normalized to lowercase key
-
-    await c.post(
-        f"/api/v1/members/{member['id']}/symptoms",
-        json={"symptom": "headache", "severity": "mild", "started_at": "2026-01-11"},
-    )
-
-    # resolved before onset → 422
-    resp = await c.patch(
-        f"/api/v1/members/{member['id']}/symptoms/{fever['id']}",
-        json={"resolved_at": "2026-01-01"},
-    )
-    assert resp.status_code == 422
-
-    resp = await c.patch(
-        f"/api/v1/members/{member['id']}/symptoms/{fever['id']}",
-        json={"resolved_at": "2026-01-12"},
-    )
-    assert resp.json()["resolved_at"] == "2026-01-12"
-
-    # fixtures for the correlation view
-    await _medication(c, member["id"], "Ibuprofen", start_date="2026-01-01", duration_days=30)
-    resp = await c.post(
-        f"/api/v1/members/{member['id']}/labs",
-        json={"test_name": "CBC", "record_date": "2026-01-12", "flag": "high"},
-    )
-    assert resp.status_code == 201, resp.text
-
-    corr = (
-        await c.get(
-            f"/api/v1/members/{member['id']}/symptoms/correlations",
-            params={"symptom": "fever"},
-        )
-    ).json()
-    assert corr["symptom"] == "fever"
-    assert corr["occurrences"] == 1
-    assert corr["severity_counts"] == {"mild": 0, "moderate": 1, "severe": 0}
-    assert corr["with_medications"][0]["name"] == "Ibuprofen"
-    assert corr["with_medications"][0]["count"] == 1
-    assert corr["with_abnormal_labs"][0]["name"] == "CBC"
-    assert corr["co_occurring_symptoms"][0]["name"] == "headache"
-    assert "not causation" in corr["disclaimer"]
-
-    # filter + 404 on unknown symptom
-    listed = (
-        await c.get(f"/api/v1/members/{member['id']}/symptoms", params={"symptom": "headache"})
-    ).json()
-    assert [s["symptom"] for s in listed] == ["headache"]
-    resp = await c.get(
-        f"/api/v1/members/{member['id']}/symptoms/correlations",
-        params={"symptom": "rash"},
-    )
-    assert resp.status_code == 404
-
-    assert (
-        await c.delete(f"/api/v1/members/{member['id']}/symptoms/{fever['id']}")
-    ).status_code == 204
-
-
 # ── vaccinations ──────────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_vaccination_crud(auth_api):
-    c = auth_api
-    member = await _member(c)
-    url = f"/api/v1/members/{member['id']}/vaccinations"
-
-    vax = (
-        await c.post(
-            url,
-            json={"name": "BCG", "date_administered": "2025-06-01", "notes": "right arm"},
-        )
-    ).json()
-    assert vax["name"] == "BCG"
-
-    patched = await c.patch(f"{url}/{vax['id']}", json={"booster_due_date": "2030-06-01"})
-    assert patched.json()["booster_due_date"] == "2030-06-01"
-
-    listed = (await c.get(url)).json()
-    assert [v["name"] for v in listed] == ["BCG"]
-
-    assert (await c.delete(f"{url}/{vax['id']}")).status_code == 204
-    assert (await c.get(url)).json() == []
 
 
 # ── immunization schedule + milestones ────────────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_immunization_schedule(auth_api):
-    c = auth_api
-    member = await _member(c, "Baby", birth_date="2025-06-01")
-    url = f"/api/v1/members/{member['id']}/immunizations/schedule"
-
-    # birth-date required
-    other = await _member(c, "NoDob")
-    assert (await c.get(f"/api/v1/members/{other['id']}/immunizations/schedule")).status_code == 422
-
-    schedule = (await c.get(url)).json()
-    assert schedule["summary"]["total"] == len(schedule["doses"]) > 0
-    # Nothing given, child is ~17 months: some doses complete-by-default
-    # (birth doses are not auto-complete — they must be overdue).
-    assert any(d["status"] == "overdue" for d in schedule["doses"])
-
-    # Log the BCG and the birth hep-B → both doses complete.
-    for name in ("BCG", "Hepatitis B birth"):
-        assert (
-            await c.post(
-                f"/api/v1/members/{member['id']}/vaccinations",
-                json={"name": name, "date_administered": "2025-06-01"},
-            )
-        ).status_code == 201
-
-    schedule = (await c.get(url)).json()
-    by_label = {d["label"]: d for d in schedule["doses"]}
-    assert by_label["BCG"]["status"] == "complete"
-    assert by_label["BCG"]["given_date"] == "2025-06-01"
-    assert by_label["Hep-B birth"]["status"] == "complete"
-    assert schedule["summary"]["complete"] >= 2
-
-
-@pytest.mark.asyncio
-async def test_milestones_set_and_clear(auth_api):
-    c = auth_api
-    member = await _member(c, "Toddler", birth_date="2024-06-01")
-    url = f"/api/v1/members/{member['id']}/milestones"
-
-    listing = (await c.get(url)).json()
-    assert listing["age_months"] is not None and listing["age_months"] > 20
-    keys = {row["key"] for row in listing["rows"]}
-    assert {"social_smile", "walks", "hops"} <= keys
-    assert all(row["achieved"] is False for row in listing["rows"])
-    # A 2-year-old: walking expected, hopping not yet.
-    by_key = {row["key"]: row for row in listing["rows"]}
-    assert by_key["walks"]["expected"] == "achieved"
-    assert by_key["hops"]["expected"] == "upcoming"
-
-    # unknown milestone
-    resp = await c.put(f"{url}/not_a_milestone", json={"achieved": True})
-    assert resp.status_code == 404
-
-    resp = await c.put(f"{url}/walks", json={"achieved": True, "achieved_on": "2025-06-15"})
-    assert resp.json() == {"key": "walks", "achieved": True}
-
-    listing = (await c.get(url)).json()
-    walks = next(r for r in listing["rows"] if r["key"] == "walks")
-    assert walks["achieved"] is True and walks["achieved_on"] == "2025-06-15"
-
-    # clearing
-    resp = await c.put(f"{url}/walks", json={"achieved": False})
-    assert resp.json()["achieved"] is False
-    listing = (await c.get(url)).json()
-    assert all(row["achieved"] is False for row in listing["rows"])
-
-
 # ── growth report ─────────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_growth_report_percentiles(auth_api):
-    c = auth_api
-    birth = date(date.today().year - 2, date.today().month, 1)  # ~24-35 months old
-    member = await _member(c, "Grower", birth_date=birth.isoformat())
-
-    reading_day = date.today()
-    await _vital(c, member["id"], "weight", 13.0, reading_day)
-    await _vital(c, member["id"], "height", 89.0, reading_day)
-
-    resp = await c.get(f"/api/v1/members/{member['id']}/growth/report", params={"sex": "male"})
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["age_months"] is not None and body["age_months"] > 23
-    measures = {row["measure"]: row for row in body["rows"]}
-    assert {"weight", "stature", "bmi"} <= set(measures)
-
-    for measure in ("weight", "stature", "bmi"):
-        row = measures[measure]
-        assert 0.0 < row["percentile"] <= 99.9
-        assert row["implausible"] is False
-        assert abs(row["z"]) <= 5.0
-        assert "lms" in row and all(k in row["lms"] for k in ("l", "m", "s"))
-
-    bmi_value = measures["bmi"]["value"]
-    assert bmi_value == pytest.approx(13.0 / (0.89**2), abs=0.1)
-
-    # sex override changes the reference table (girl at same measurements →
-    # still sane percentiles, different median).
-    resp = await c.get(f"/api/v1/members/{member['id']}/growth/report", params={"sex": "female"})
-    female_rows = {r["measure"]: r for r in resp.json()["rows"]}
-    assert female_rows["weight"]["percentile"] != measures["weight"]["percentile"]
-
-    # members without a birth date get an empty, explained report
-    no_dob = await _member(c, "NoDob")
-    resp = await c.get(f"/api/v1/members/{no_dob['id']}/growth/report")
-    assert resp.json()["rows"] == []
-    assert "birth" in resp.json()["note"]
-
-
-@pytest.mark.asyncio
-async def test_growth_report_skips_out_of_range_readings(auth_api):
-    c = auth_api
-    birth = date(date.today().year - 25, date.today().month, 1)  # 25 years old
-    member = await _member(c, "Adult", birth_date=birth.isoformat())
-    await _vital(c, member["id"], "weight", 70.0, date.today())
-
-    body = (await c.get(f"/api/v1/members/{member['id']}/growth/report")).json()
-    assert body["rows"] == []
-    assert "240 months" in body["note"]

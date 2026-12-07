@@ -87,17 +87,6 @@ async def check_member_conflicts(db: AsyncSession, member_id: uuid.UUID) -> list
 
     allergies = [{"substance": a.substance, "severity": a.severity} for a in allergy_rows]
     medications = [{"medicine": m.medicine} for m in med_rows]
-    # Catalog enrichment: brand → generic from the crawled pharmacy catalog,
-    # so "aspirin allergy vs Disprin" style matches work beyond raw names.
-    from app.services import crawler_drug_service
-
-    for med in medications:
-        try:
-            info = await crawler_drug_service.catalog_info(db, med["medicine"])
-        except Exception:  # noqa: BLE001 — catalog is optional enrichment
-            info = None
-        if info and info.get("generic"):
-            med["catalog_generic"] = info["generic"]
     return find_conflicts(allergies, medications)
 
 

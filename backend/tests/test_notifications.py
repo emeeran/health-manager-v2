@@ -8,7 +8,6 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.models import Notification
 from app.services import notifications as svc
-from tests.test_household_admin import _invite_and_accept
 
 
 async def _household_id(client) -> uuid.UUID:
@@ -42,30 +41,6 @@ async def test_create_list_unread_readall(auth_client, session_factory):
     async with session_factory() as session:
         rows = (await session.scalars(select(Notification.read_at))).all()
     assert all(r is not None for r in rows)
-
-
-@pytest.mark.asyncio
-async def test_targeted_notification_invisible_to_others(auth_client):
-    member_client = await _invite_and_accept(auth_client, "member", "peer")
-    hid = await _household_id(auth_client)
-
-    users = (await auth_client.get("/api/v1/household/users")).json()
-    peer_id = uuid.UUID(next(u["user_id"] for u in users if u["username"] == "peer"))
-
-    async with SessionLocal() as session:
-        svc.create_notification(session, household_id=hid, title="For peer only", user_id=peer_id)
-        svc.create_notification(session, household_id=hid, title="For everyone")
-        await session.commit()
-
-    admin_view = (await auth_client.get("/api/v1/notifications")).json()
-    admin_titles = {i["title"] for i in admin_view["items"]}
-    assert "For peer only" not in admin_titles
-    assert "For everyone" in admin_titles
-
-    peer_view = (await member_client.get("/api/v1/notifications")).json()
-    peer_titles = {i["title"] for i in peer_view["items"]}
-    assert peer_titles == {"For peer only", "For everyone"}
-    assert peer_view["unread"] == 2
 
 
 @pytest.mark.asyncio

@@ -41,25 +41,6 @@ async def _create_record(
     return resp.json()
 
 
-def _extra_client() -> object:
-    from tests.test_household_admin import _extra_client as _f
-
-    return _f()
-
-
-async def _invite_and_accept(client, role: str, username: str):
-    created = await client.post("/api/v1/household/users/invitations", json={"role": role})
-    assert created.status_code == 201, created.text
-    token = created.json()["token"]
-    new_client = _extra_client()
-    accepted = await new_client.post(
-        "/api/v1/household/users/invitations/accept",
-        json={"token": token, "username": username, "password": "TestPass1!"},
-    )
-    assert accepted.status_code == 200, accepted.text
-    return new_client
-
-
 # ── dedup detection + merge ───────────────────────────────────────────
 
 
@@ -237,60 +218,6 @@ async def test_merge_rejects_self_and_missing(auth_client):
 
 
 # ── confidentiality ───────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_confidentiality_private_admin_only(auth_client):
-    member_id = await _create_member(auth_client, "Private")
-    private = await _create_record(
-        auth_client, member_id, None, summary="Secret", confidentiality="private"
-    )
-    caregiver = await _create_record(
-        auth_client, member_id, None, summary="Care", confidentiality="caregiver"
-    )
-    household = await _create_record(auth_client, member_id, None, summary="Open")
-
-    # Admin sees everything, including the private record.
-    admin_list = (await auth_client.get(f"/api/v1/members/{member_id}/records")).json()
-    assert {r["id"] for r in admin_list} == {
-        private["id"],
-        caregiver["id"],
-        household["id"],
-    }
-    got = await auth_client.get(f"/api/v1/members/{member_id}/records/{private['id']}")
-    assert got.status_code == 200
-    assert got.json()["confidentiality_level"] == "private"
-
-    member_client = await _invite_and_accept(auth_client, "member", "membry")
-    # Member sees caregiver + household but NOT private (404, not 403).
-    member_list = (await member_client.get(f"/api/v1/members/{member_id}/records")).json()
-    assert {r["id"] for r in member_list} == {caregiver["id"], household["id"]}
-    hidden = await member_client.get(f"/api/v1/members/{member_id}/records/{private['id']}")
-    assert hidden.status_code == 404
-
-    viewer_client = await _invite_and_accept(auth_client, "viewer", "viewy")
-    # Viewer sees household-level only.
-    viewer_list = (await viewer_client.get(f"/api/v1/members/{member_id}/records")).json()
-    assert {r["id"] for r in viewer_list} == {household["id"]}
-    # ...and is blocked from writes by the middleware.
-    blocked = await viewer_client.post(
-        f"/api/v1/members/{member_id}/records",
-        json={"record_type": "other", "record_date": "2026-05-02"},
-    )
-    assert blocked.status_code == 403
-    assert blocked.json()["detail"] == "Viewer role is read-only"
-
-    # Confidentiality is settable/updateable through the API.
-    patched = await auth_client.patch(
-        f"/api/v1/members/{member_id}/records/{household['id']}",
-        json={"confidentiality_level": "private"},
-    )
-    assert patched.status_code == 200
-    assert patched.json()["confidentiality_level"] == "private"
-    now_hidden = await auth_client.get(f"/api/v1/members/{member_id}/records/{household['id']}")
-    assert now_hidden.status_code == 200  # admin still sees it
-    member_after = await member_client.get(f"/api/v1/members/{member_id}/records/{household['id']}")
-    assert member_after.status_code == 404  # member lost access
 
 
 def test_content_hash_ignores_consolidated_report():

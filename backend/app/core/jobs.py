@@ -7,7 +7,6 @@ that would normally be config fields are read from the environment with
 sane defaults here (config.py is frozen for this phase).
 """
 
-import asyncio
 import logging
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -21,14 +20,14 @@ from app.models import (
     RefreshToken,
     Reminder,
 )
-from app.services.ai.router import health_cache
 
 logger = logging.getLogger(__name__)
 
 
 async def process_reminders() -> int:
-    """Fire due reminders (web push when configured); advance repeats."""
-    from app.services import web_push_service
+    """Fire due reminders as in-app notifications; advance repeats."""
+    from app.models import FamilyMember
+    from app.services.notifications import create_notification
 
     fired = 0
     now = datetime.now(UTC).replace(tzinfo=None)
@@ -39,18 +38,16 @@ async def process_reminders() -> int:
             )
         ).all()
         for reminder in due:
-            title = f"Reminder: {reminder.title}"
-            if web_push_service.push_configured() and reminder.member_id:
-                from app.models import FamilyMember, Household
-
-                member = await db.get(FamilyMember, reminder.member_id)
-                household = (
-                    await db.get(Household, member.household_id) if member is not None else None
+            member = (
+                await db.get(FamilyMember, reminder.member_id) if reminder.member_id else None
+            )
+            if member is not None:
+                create_notification(
+                    db,
+                    household_id=member.household_id,
+                    title=f"Reminder: {reminder.title}",
+                    body=reminder.title,
                 )
-                if household is not None:
-                    await web_push_service.push_to_user(
-                        db, household.primary_user_id, title, reminder.title
-                    )
             if reminder.repeat == "none":
                 reminder.done = True
             else:
@@ -168,57 +165,6 @@ async def weekly_digest() -> int:
     if delivered:
         logger.info("weekly_digest: delivered to %d household(s)", delivered)
     return delivered
-
-
-async def dispatch_web_push() -> dict:
-    """Push undelivered notifications to subscribed browsers, advancing each
-    subscription's watermark (v1 semantics — see web_push_service)."""
-    from app.services import web_push_service
-
-    async with SessionLocal() as db:
-        return await web_push_service.dispatch_pending(db)
-
-
-async def check_ai_providers() -> dict[str, bool]:
-    """Probe each configured AI provider, feeding a circuit-breaker cache.
-
-    Ollama is probed via its /api/tags listing; OpenAI-compatible cloud
-    providers via provider.available(). Results go into a module-level
-    ProviderHealthCache so anything that reads health_cache gets the
-    same short-lived negative cache the router uses. Idempotent and
-    network-safe: probes never raise.
-    """
-    import asyncio
-    import time
-
-    from app.services.ai.router import build_plan
-
-    checks: dict[str, bool] = {}
-
-    async def _probe(name: str, provider) -> None:
-        try:
-            checks[name] = await provider.available()
-        except Exception as exc:  # noqa: BLE001 — a dead provider must not fail the job
-            logger.warning("%s health probe failed: %s", name, exc)
-            checks[name] = False
-
-    plan = build_plan()
-    if not plan:
-        return checks
-    async with asyncio.timeout(30):
-        await asyncio.gather(*(_probe(p.name, p) for p in plan))
-
-    for name, ok in checks.items():
-        health_cache.set(name, ok, time.monotonic())
-
-    available = sum(1 for ok in checks.values() if ok)
-    logger.info(
-        "AI provider health: %d/%d available (%s)",
-        available,
-        len(checks),
-        ", ".join(f"{n}={'OK' if ok else 'DOWN'}" for n, ok in checks.items()),
-    )
-    return checks
 
 
 async def detect_anomalies() -> int:
@@ -347,7 +293,6 @@ async def cleanup_staging() -> int:
     ``*.tmp`` litter under the storage root; re-running over a clean tree
     deletes nothing."""
     import time
-    from pathlib import Path
 
     from app.core.storage import storage_root
 
@@ -513,77 +458,3 @@ async def rotate_backups() -> int:
     if pruned:
         logger.info("rotate_backups: pruned %s archive(s)", pruned)
     return pruned
-
-
-async def refresh_drug_catalog() -> dict:
-    """Periodic Jan Aushadhi catalog refresh (URL-gated; inert without one)."""
-    from app.services import local_drug_service
-
-    result = await local_drug_service.refresh_catalog()
-    logger.info("refresh_drug_catalog: %s", result["status"])
-    return result
-
-
-async def crawl_medicine_catalog() -> dict:
-    """One bounded batch of the 1mg/Apollo medicine crawler (toggle-gated).
-
-    Self-gating like backup_database: registered unconditionally, but no-ops
-    unless the Settings toggle is on (stored in app_secrets, env fallback).
-    Also re-enqueues stale pages first so steady-state ticks refresh prices
-    rather than stopping once the initial crawl drains.
-    """
-    from app.core.database import SessionLocal
-    from app.services import medicine_crawler
-
-    async with SessionLocal() as db:
-        if not await medicine_crawler.is_enabled(db):
-            return {"status": "disabled"}
-        settings = get_settings()
-        batch = settings.MEDICINE_CRAWLER_BATCH_PAGES
-        data_dir = settings.MEDICINE_CRAWLER_DATA_DIR
-        timeout = settings.MEDICINE_CRAWLER_TIMEOUT_SECONDS
-
-    requeue = await asyncio.to_thread(_requeue_stale_pages, data_dir)
-    result = await medicine_crawler.run_batch(batch, data_dir, timeout)
-    synced = 0
-    if result.get("status") == "ok":
-        from app.services import crawler_drug_service
-
-        async with SessionLocal() as db:
-            sync = await crawler_drug_service.sync_from_crawler_db(db)
-        synced = sync.get("synced", 0)
-    logger.info(
-        "crawl_medicine_catalog: %s (requeued=%s, synced=%s)",
-        result.get("status"),
-        requeue.get("requeued"),
-        synced,
-    )
-    return {**result, "requeued": requeue.get("requeued", 0), "synced": synced}
-
-
-def _requeue_stale_pages(data_dir: str, days: int = 7) -> dict:
-    """Flip done->pending for pages last crawled before the staleness window."""
-    import sqlite3
-    import time
-
-    db_path = Path(data_dir) / "crawl.db"
-    if not db_path.is_file():
-        return {"requeued": 0}
-    conn = sqlite3.connect(db_path, timeout=60)
-    try:
-        cutoff = time.time() - days * 86400
-        stale = [
-            row[0]
-            for row in conn.execute(
-                "SELECT url FROM urls WHERE status='done' "
-                "AND fetched_at IS NOT NULL AND fetched_at < ? LIMIT 1000",
-                (cutoff,),
-            )
-        ]
-        conn.executemany(
-            "UPDATE urls SET status='pending' WHERE url=?", ((u,) for u in stale)
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    return {"requeued": len(stale)}

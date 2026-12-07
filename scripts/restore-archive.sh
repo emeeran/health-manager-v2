@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Privileged disaster-restore: triggered by health-manager-restore.path
-# when the app writes an archive name to data/.restore-request.
+# Disaster restore: consumes the archive name the app writes to
+# data/.restore-request (run it by hand, or from a systemd path unit).
 # Env-overridable so tests can exercise the whole flow unprivileged.
 set -euo pipefail
 

@@ -98,18 +98,3 @@ class RecordResponse(BaseModel):
     attachments: list[AttachmentResponse]
 
     model_config = {"from_attributes": True}
-
-
-class ApplyExtraction(BaseModel):
-    """Persist an AI extraction result onto a record.
-
-    Field semantics mirror the frontend's former PATCH-based apply: absent
-    optional fields keep the record's current values; clinical_data replaces
-    the stored payload; labs and vitals inside it become linked domain rows.
-    """
-
-    clinical_data: dict[str, Any]
-    summary: str | None = Field(default=None, max_length=10000)
-    diagnosis: str | None = Field(default=None, max_length=5000)
-    record_date: date | None = None
-    doctor_name: str | None = Field(default=None, max_length=200)

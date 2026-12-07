@@ -8,7 +8,6 @@ is accepted by deps for scripted clients.
 import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -27,8 +26,6 @@ from app.schemas.auth import (
     AuthResponse,
     LoginRequest,
     RegisterRequest,
-    TwoFactorCodeRequest,
-    TwoFactorLoginRequest,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -110,97 +107,16 @@ async def register(
     return await _issue(response, user, db)
 
 
-@router.post("/login")
+@router.post("/login", response_model=AuthResponse)
 async def login(
     body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)
-) -> Any:  # AuthResponse, or {"requires_2fa": true}
+) -> AuthResponse:
     user = await db.scalar(select(User).where(User.username == body.username))
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account disabled")
-    from app.services.audit import record_audit
-
-    record_audit(db, action="auth.login", user_id=user.id)
-    if user.totp_enabled and not body.code:
-        return {"requires_2fa": True}
-    if user.totp_enabled and body.code:
-        # Code provided on the main login — accept TOTP or backup code.
-        from app.services import totp_service
-
-        if not (
-            totp_service.verify_totp(user, body.code)
-            or totp_service.verify_backup_code(db, user, body.code)
-        ):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid 2FA code")
-        await db.commit()
     return await _issue(response, user, db)
-
-
-@router.post("/login/2fa")
-async def login_2fa(
-    body: TwoFactorLoginRequest,
-    response: Response,
-    db: AsyncSession = Depends(get_db),
-) -> AuthResponse:
-    """Complete a 2FA login: password + TOTP (or backup) code."""
-    from app.services import totp_service
-
-    user = await db.scalar(select(User).where(User.username == body.username))
-    if user is None or not verify_password(body.password, user.password_hash):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
-    if not user.totp_enabled:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "2FA is not enabled")
-    if not (
-        totp_service.verify_totp(user, body.code)
-        or totp_service.verify_backup_code(db, user, body.code)
-    ):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid 2FA code")
-    await db.commit()
-    return await _issue(response, user, db)
-
-
-@router.post("/2fa/setup")
-async def setup_2fa(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    from app.services import totp_service
-
-    if user.totp_enabled:
-        raise HTTPException(status.HTTP_409_CONFLICT, "2FA already enabled")
-    result = totp_service.setup(db, user)
-    await db.commit()
-    return result
-
-
-@router.post("/2fa/verify")
-async def verify_2fa(
-    body: TwoFactorCodeRequest,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    from app.services import totp_service
-
-    if not totp_service.confirm_enable(db, user, body.code):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid code")
-    await db.commit()
-    return {"enabled": True}
-
-
-@router.post("/2fa/disable", status_code=status.HTTP_204_NO_CONTENT)
-async def disable_2fa(
-    body: TwoFactorCodeRequest,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> None:
-    from fastapi import HTTPException as _HTTPException
-
-    from app.services import totp_service
-
-    if not totp_service.disable(db, user, body.code):
-        raise _HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid code")
-    await db.commit()
 
 
 @router.post("/refresh", response_model=AuthResponse)
