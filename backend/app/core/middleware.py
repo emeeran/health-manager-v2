@@ -213,7 +213,7 @@ def configure_middleware(app: FastAPI, *, hsts: bool | None = None) -> None:
         ip = _client_ip(request)
         # Stricter tier for credential entrypoints — /auth/me keeps the
         # general limit (called on app load, not a brute-force target).
-        limiter: SlidingWindowRateLimiter | RedisSlidingWindowRateLimiter
+        limiter: SlidingWindowRateLimiter
         key: str
         if path.startswith("/api/v1/auth/") and not path.startswith("/api/v1/auth/me"):
             limiter = request.app.state.auth_rate_limiter
