@@ -4,7 +4,7 @@
 
 use std::io::Read;
 use std::net::TcpStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -129,7 +129,7 @@ fn wait_until_ready(port: u16, timeout: Duration) -> bool {
     false
 }
 
-fn spawn_backend(resource_dir: &PathBuf, port: u16, data_dir: &PathBuf) -> std::io::Result<Child> {
+fn spawn_backend(resource_dir: &Path, port: u16, data_dir: &Path) -> std::io::Result<Child> {
     // Resource mapping "binaries/health-manager-backend/": "backend/"
     // FLATTENS the onedir — the binary lands directly under backend/.
     let exe = resource_dir.join("backend/health-manager-backend");
@@ -295,19 +295,19 @@ fn kill_sidecar(mutex: &Mutex<Option<Child>>) {
     if let Some(pid) = pid {
         kill_process_tree(pid);
     }
-    if let Ok(mut guard) = mutex.try_lock() {
-        if let Some(child) = guard.as_mut() {
-            let _ = child.kill();
-        }
+    if let Ok(mut guard) = mutex.try_lock()
+        && let Some(child) = guard.as_mut()
+    {
+        let _ = child.kill();
     }
 }
 
 fn dirs_data() -> PathBuf {
     // ~/.local/share/com.healthmanager.v2
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-        if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("com.healthmanager.v2");
-        }
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+        && !xdg.is_empty()
+    {
+        return PathBuf::from(xdg).join("com.healthmanager.v2");
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     PathBuf::from(home)
