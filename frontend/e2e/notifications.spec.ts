@@ -12,6 +12,8 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = path.resolve(HERE, "..", "..", "backend");
+// Same isolated working dir the e2e backend runs in (playwright.config.ts).
+const E2E_DIR = path.join(BACKEND_DIR, ".e2e");
 
 /**
  * Notifications have no creation endpoint on purpose — they are minted by
@@ -26,14 +28,17 @@ function runAnomalyJob(): void {
     "uv",
     [
       "run",
+      "--project",
+      BACKEND_DIR,
       "python",
       "-c",
       "import asyncio; from app.core import jobs; print(asyncio.run(jobs.detect_anomalies()))",
     ],
     {
-      cwd: BACKEND_DIR,
+      cwd: E2E_DIR,
       env: {
         ...process.env,
+        PYTHONPATH: BACKEND_DIR,
         SECRET_KEY: BACKEND_SECRET_KEY,
         DATABASE_URL: "sqlite+aiosqlite:///./data/e2e-test.db",
         APP_ENV: "development",

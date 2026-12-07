@@ -48,7 +48,7 @@ test.describe("Navigation & layout", () => {
     ).toBeVisible();
 
     // Clicking a tab swaps the panel and writes ?tab=.
-    const tabs = ["records", "trends", "journal", "safety", "conditions"];
+    const tabs = ["records", "trends", "safety", "conditions"];
     for (const tab of tabs) {
       await page
         .getByRole("tab", { name: new RegExp(`^${tab}$`, "i") })

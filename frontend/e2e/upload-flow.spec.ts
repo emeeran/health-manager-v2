@@ -14,20 +14,19 @@ test("upload an attachment to a new record", async ({ page }) => {
   const session = await freshSession(page, username);
   const memberId = await createMember(session, "Upload Patient");
 
-  // Open the record modal and take the classic single form.
+  // Open the new-record modal and fill the single form.
   await page.goto(`/members/${memberId}`);
   await page.getByRole("button", { name: "New record" }).click();
   const dialog = page.getByRole("dialog", { name: "New record" });
-  await dialog.getByRole("button", { name: "Classic form" }).click();
-  const form = dialog.getByRole("form", { name: "New record" });
+  const form = dialog.getByRole("form", { name: "New record form" });
   await form.getByLabel("Type").selectOption("doctor_visit");
-  await form.getByLabel("Doctor name").fill("Dr. E2E");
+  await form.getByLabel("Doctor / Provider").fill("Dr. E2E");
   await form.getByRole("button", { name: "Create record" }).click();
 
   // Record detail: upload the fixture image.
   await expect(page).toHaveURL(new RegExp(`/members/${memberId}/records/`));
   await expect(
-    page.getByRole("heading", { name: "Doctor visit" }),
+    page.getByRole("heading", { name: "Visit to Doctor" }),
   ).toBeVisible();
   await page.getByLabel("Choose files").setInputFiles(FIXTURE_PATH);
 

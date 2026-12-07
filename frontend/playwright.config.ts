@@ -7,6 +7,7 @@ const BACK_PORT = process.env.E2E_BACK_PORT ?? "8000";
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 30_000,
   fullyParallel: true,
   retries: 0,
@@ -24,18 +25,25 @@ export default defineConfig({
       reuseExistingServer: true,
     },
     {
+      // Run from an isolated working dir: the app resolves data/ (backups,
+      // attachments, staging, restore requests) relative to the CWD, so
+      // running from backend/ would write e2e uploads and backups into the
+      // developer's real data.
       command:
-        "cd ../backend && uv run uvicorn app.main:app --port " + BACK_PORT,
+        // Fresh DB each start so the global setup's account is the first
+        // one registered, i.e. the instance admin (backups are admin-only).
+        "mkdir -p ../backend/.e2e/data && cd ../backend/.e2e && " +
+        "rm -f data/e2e-test.db data/e2e-test.db-wal data/e2e-test.db-shm && " +
+        "uv run --project .. uvicorn app.main:app --app-dir .. --port " +
+        BACK_PORT,
       port: Number(BACK_PORT),
       env: {
         SECRET_KEY: "e2e-secret-key-not-used-in-prod-32-bytes-min",
         ALLOW_REGISTRATION: "true",
         APP_ENV: "development",
-        // Dedicated e2e database: the dev DB sits below head and its next
-        // alembic step crashes on SQLite (reported separately), and sharing
-        // it would let test data leak into real records anyway. A fresh DB
-        // boots cleanly because the baseline is a squashed create_all.
+        // Dedicated e2e database inside backend/.e2e (never the real one).
         DATABASE_URL: "sqlite+aiosqlite:///./data/e2e-test.db",
+        RUN_SCHEDULER: "false",
         // Parallel workers register/login many users from one IP — the
         // per-IP sliding-window limiters (10/min auth, 100/min general)
         // would otherwise 429 the suite.

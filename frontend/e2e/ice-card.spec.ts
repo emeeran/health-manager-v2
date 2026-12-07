@@ -40,7 +40,8 @@ test("emergency card shows contacts, allergies and the care team", async ({
   await expect(careTeam.getByText("UHID ICE-UHID-1")).toBeVisible();
 
   // The ICE card page shows the member, care team and a QR code.
-  await page.getByRole("link", { name: "ICE card" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "ICE card" }).click();
   await expect(page).toHaveURL(/\/emergency$/);
   await expect(page.getByText("In case of emergency")).toBeVisible();
   await expect(

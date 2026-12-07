@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { API, api, freshSession } from "./helpers";
+import { ADMIN_USERNAME, API, api, freshSession } from "./helpers";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RESTORE_REQUEST = path.resolve(
@@ -10,6 +10,7 @@ const RESTORE_REQUEST = path.resolve(
   "..",
   "..",
   "backend",
+  ".e2e",
   "data",
   ".restore-request",
 );
@@ -19,7 +20,7 @@ test.describe("Backup & restore", () => {
     page,
   }) => {
     test.setTimeout(60_000);
-    await freshSession(page, `e2e-backup-${Date.now()}`);
+    await freshSession(page, ADMIN_USERNAME);
 
     await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("tab", { name: "Data" }).click();
@@ -63,7 +64,7 @@ test.describe("Backup & restore", () => {
   test("restore-request rejects malformed filenames per the API contract", async ({
     page,
   }) => {
-    const session = await freshSession(page, `e2e-backup-api-${Date.now()}`);
+    const session = await freshSession(page, ADMIN_USERNAME);
 
     const bad = await api(session, `${API}/backup/restore-request`, {
       method: "POST",
@@ -76,5 +77,19 @@ test.describe("Backup & restore", () => {
       body: { filename: "backup_19700101_000000.tar.gz.enc" },
     });
     expect(missing.status).toBe(404);
+  });
+
+  test("backups are hidden from and refused to non-admin accounts", async ({
+    page,
+  }) => {
+    const session = await freshSession(page, `e2e-backup-user-${Date.now()}`);
+    expect((await api(session, `${API}/backup/list`)).status).toBe(403);
+
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("tab", { name: "Data" }).click();
+    await expect(page.getByText("Database is healthy")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Backup & restore" }),
+    ).toHaveCount(0);
   });
 });

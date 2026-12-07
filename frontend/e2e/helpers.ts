@@ -17,6 +17,10 @@ const FRONT_PORT = process.env.E2E_FRONT_PORT ?? "3000";
 export const BACKEND_SECRET_KEY =
   "e2e-secret-key-not-used-in-prod-32-bytes-min";
 
+/** First account on the fresh e2e DB (registered by global-setup.ts), so it
+ * is the instance admin — the only account allowed to manage backups. */
+export const ADMIN_USERNAME = "e2e-admin";
+
 export interface Session {
   ctx: APIRequestContext;
   username: string;

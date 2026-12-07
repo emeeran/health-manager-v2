@@ -36,3 +36,6 @@ frontend/dist/
 /docs/Drug Schedule.pdf
 .pipeline/
 /medicine.csv
+
+# e2e backend working dir (isolated data/)
+backend/.e2e/
