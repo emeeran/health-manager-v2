@@ -5,6 +5,8 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  # Manual run from the Actions tab (e.g. when a push event is dropped).
+  workflow_dispatch:
 
 jobs:
   version-consistency:
