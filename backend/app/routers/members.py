@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_household_id
 from app.models import FamilyMember, User
+from app.services.delete_cleanup import gc_unreferenced_files, purge_member_data
 from app.schemas.member import (
     MemberCreate,
     MemberResponse,
@@ -86,5 +87,7 @@ async def delete_member(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     member = await _get_scoped(member_id, user, db)
+    files = await purge_member_data(db, member.id)
     await db.delete(member)
-    await db.flush()
+    await db.commit()  # commit before touching disk so a failed txn keeps its files
+    await gc_unreferenced_files(db, files)

@@ -23,6 +23,7 @@ from app.schemas.condition import (
 )
 from app.schemas.lab import TrendSeriesResponse
 from app.services.lab_trends import analyte_name, build_series, suggest_tests
+from app.services.delete_cleanup import detach_condition
 
 router = APIRouter(prefix="/members/{member_id}/conditions", tags=["conditions"])
 
@@ -298,9 +299,10 @@ async def delete_condition(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """Delete an episode; linked records/medications survive (SET NULL)."""
+    """Delete an episode; linked records/medications survive, unlinked."""
     await get_scoped_member(member_id, user, db)
     condition = await _get_condition_or_404(member_id, condition_id, db)
+    await detach_condition(db, condition.id)
     await db.delete(condition)
     await db.flush()
 

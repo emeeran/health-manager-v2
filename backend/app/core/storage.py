@@ -5,8 +5,8 @@
   Identical content uploaded twice shares one file on disk.
 - At rest the bytes are a Fernet token; the hash is of the plaintext, so
   dedup and integrity checks work despite encryption.
-- Files are never deleted when an Attachment row is removed — they may be
-  shared by other rows. Orphan GC is a later concern.
+- Files may be shared by several Attachment rows, so a file is only removed
+  once no row references its hash (see services/delete_cleanup.py).
 """
 
 import hashlib

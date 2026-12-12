@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_household_id, get_scoped_member
 from app.models import Provider, ProviderAssignment, User
+from app.services.delete_cleanup import detach_provider
 from app.schemas.people import (
     AssignmentCreate,
     AssignmentResponse,
@@ -82,6 +83,7 @@ async def delete_provider(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     provider = await _household_provider(provider_id, user, db)
+    await detach_provider(db, provider.id)
     await db.delete(provider)
     await db.flush()
 
