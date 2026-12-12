@@ -1,12 +1,28 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
-import { SWRConfig } from "swr";
+import { SWRConfig, mutate } from "swr";
 import { ErrorBanner } from "./components/error-banner";
-import { apiRequest, ApiError, isServerError } from "./lib/api-client";
+import {
+  apiRequest,
+  ApiError,
+  isServerError,
+  onSuccessfulWrite,
+} from "./lib/api-client";
 import { pushApiError } from "./lib/api-errors";
 import { router } from "./router";
 import "./globals.css";
+
+// After any successful write, revalidate every cached read except the
+// session ones. Screens share data across many SWR keys (the dashboard,
+// upcoming appointments, provider pickers, per-member lists…), and listing
+// each dependency at every mutation site kept missing some, leaving stale
+// screens. Mounted hooks refetch now; unmounted keys lose their dedupe
+// window and refetch on next mount. Single-arg mutate = revalidate only.
+const SESSION_KEYS = new Set(["/auth/me", "/auth/registration"]);
+onSuccessfulWrite(() => {
+  void mutate((key) => !(typeof key === "string" && SESSION_KEYS.has(key)));
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

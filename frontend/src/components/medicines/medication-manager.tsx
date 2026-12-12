@@ -618,7 +618,7 @@ function AddMedicationForm({
   const [slotTimes, setSlotTimes] =
     useState<Record<MedicationSlot, string>>(DEFAULT_SLOT_TIMES);
   const [providerId, setProviderId] = useState("");
-  const { data: providers } = useSWR("providers", listProviders);
+  const { data: providers } = useSWR("/providers", listProviders);
   const [taperStart, setTaperStart] = useState("");
   const [taperStep, setTaperStep] = useState("");
   const [taperEveryDays, setTaperEveryDays] = useState("");

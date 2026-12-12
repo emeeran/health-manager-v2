@@ -38,9 +38,23 @@ function extractMessage(detail: unknown): string | undefined {
 
 export interface RequestOptions {
   method?: string;
-  /** JSON-serializable request body. */
+  /** JSON-serializable request body, or FormData for multipart uploads. */
   body?: unknown;
   signal?: AbortSignal;
+  /** "blob" for file downloads; default parses JSON. */
+  responseType?: "json" | "blob";
+  /** Override the 30 s timeout (large uploads). */
+  timeoutMs?: number;
+}
+
+/** Called after every successful write (non-GET, non-/auth/) — lets the app
+ * revalidate cached reads without importing SWR here (see main.tsx). */
+let writeListener: ((path: string) => void) | null = null;
+
+export function onSuccessfulWrite(
+  listener: ((path: string) => void) | null,
+): void {
+  writeListener = listener;
 }
 
 /** Single-flight refresh: concurrent 401s share one POST /auth/refresh. */
@@ -91,19 +105,27 @@ async function parseBody<T>(response: Response): Promise<T> {
 async function attempt<T>(path: string, options: InternalOptions): Promise<T> {
   const { method = "GET", body } = options;
   // 30s timeout, or the caller's signal combined with it when one is given.
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS);
   const signal = options.signal
     ? AbortSignal.any([options.signal, timeout])
     : timeout;
 
+  // FormData sets its own multipart Content-Type (with boundary).
+  const isForm = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       credentials: "include",
       headers:
-        body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+        body !== undefined && !isForm
+          ? { "Content-Type": "application/json" }
+          : undefined,
+      body: isForm
+        ? body
+        : body !== undefined
+          ? JSON.stringify(body)
+          : undefined,
       signal: signal ?? timeout,
     });
   } catch (error) {
@@ -129,6 +151,7 @@ async function attempt<T>(path: string, options: InternalOptions): Promise<T> {
     throw new ApiError(response.status, detail);
   }
 
+  if (options.responseType === "blob") return (await response.blob()) as T;
   return parseBody<T>(response);
 }
 
@@ -142,6 +165,16 @@ async function attempt<T>(path: string, options: InternalOptions): Promise<T> {
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
+): Promise<T> {
+  const result = await requestWithRefresh<T>(path, options);
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method !== "GET" && !path.startsWith("/auth/")) writeListener?.(path);
+  return result;
+}
+
+async function requestWithRefresh<T>(
+  path: string,
+  options: RequestOptions,
 ): Promise<T> {
   try {
     return await attempt<T>(path, options);

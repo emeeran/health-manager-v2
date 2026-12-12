@@ -37,7 +37,7 @@ export default function RecordWizard({
 
   // Provider directory feeds the Doctor/Provider autocomplete; the API
   // call is cheap and the list is small.
-  const { data: providers = [] } = useSWR("providers", listProviders);
+  const { data: providers = [] } = useSWR("/providers", listProviders);
 
   function update<K extends keyof WizardDraft>(key: K, value: WizardDraft[K]) {
     setDraft((prev) => ({ ...prev, [key]: value }));
