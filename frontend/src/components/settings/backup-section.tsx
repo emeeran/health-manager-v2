@@ -26,8 +26,10 @@ import {
 import { formatFileSize } from "../../lib/types/attachment";
 import type { BackupInfo } from "../../lib/types/backup";
 import { INPUT_CLASS, errorMessage, formatDateTime } from "../../lib/utils";
+import { useConfirm } from "../shared/confirm-dialog";
 
 export function BackupSection() {
+  const confirm = useConfirm();
   const {
     data: backups,
     isLoading,
@@ -81,12 +83,14 @@ export function BackupSection() {
   }
 
   async function handleRestore(backup: BackupInfo) {
-    if (
-      !window.confirm(
-        `Restore "${backup.filename}"? It is applied the next time the app starts: all current data will be replaced by this archive (a safety copy of the current database is kept). You'll need to sign in again afterwards.`,
-      )
-    )
-      return;
+    const ok = await confirm({
+      title: `Restore "${backup.filename}"?`,
+      message:
+        "It is applied the next time the app starts: all current data will be replaced by this archive (a safety copy of the current database is kept). You'll need to sign in again afterwards.",
+      confirmLabel: "Queue restore",
+      tone: "danger",
+    });
+    if (!ok) return;
     setRestoringName(backup.filename);
     setError(null);
     try {

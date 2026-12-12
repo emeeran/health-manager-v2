@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Database, Loader2 } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 import { BackupSection } from "./backup-section";
+import { useConfirm } from "../shared/confirm-dialog";
 import { getMe } from "../../lib/api/auth";
 import { getDatabaseIntegrity, repairOrphans } from "../../lib/api/database";
 import type { User } from "../../lib/types/auth";
@@ -40,6 +41,7 @@ function IntegrityCard({ isAdmin }: { isAdmin: boolean }) {
     "/database/integrity",
     getDatabaseIntegrity,
   );
+  const confirm = useConfirm();
   const [repairing, setRepairing] = useState(false);
   const [repairError, setRepairError] = useState<string | null>(null);
   const [repairResult, setRepairResult] = useState<OrphanRepairResult | null>(
@@ -47,12 +49,14 @@ function IntegrityCard({ isAdmin }: { isAdmin: boolean }) {
   );
 
   async function handleRepair() {
-    if (
-      !window.confirm(
-        "Permanently delete orphaned rows and files left behind by earlier deletions? Consider taking a backup first. Records of existing members are not touched.",
-      )
-    )
-      return;
+    const ok = await confirm({
+      title: "Repair orphaned data?",
+      message:
+        "This permanently deletes rows and files left behind by earlier deletions. Records of existing members are not touched. Consider taking a backup first.",
+      confirmLabel: "Repair",
+      tone: "danger",
+    });
+    if (!ok) return;
     setRepairing(true);
     setRepairError(null);
     try {

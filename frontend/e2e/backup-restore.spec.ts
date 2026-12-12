@@ -46,11 +46,12 @@ test.describe("Backup & restore", () => {
 
     // Restore: confirm dialog, then the router's 202 message and the
     // pending-restore note surface; cancelling clears the queue.
-    page.once("dialog", (dialog) => {
-      expect(dialog.message()).toContain(filename);
-      void dialog.accept();
-    });
     await row.getByRole("button", { name: "Restore" }).click();
+    const confirmDialog = page.getByRole("dialog", {
+      name: `Restore "${filename}"?`,
+    });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole("button", { name: "Queue restore" }).click();
     await expect(section.getByText(/^Restore queued\./)).toBeVisible();
     await expect(
       section.getByText(/is queued — restart the app/),
