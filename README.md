@@ -53,14 +53,17 @@ another disk (USB drive, NAS mount, synced folder) and every new archive is
 also copied there, with the same 30-day pruning. The folder must already
 exist; if it is missing (e.g. the drive is unplugged) the local backup is
 still made, the admin gets a notification, and Settings → Data shows the
-failure. Restoring writes the chosen archive name to
-`backend/data/.restore-request`; stop the app and apply it with:
+failure. Restoring from Settings queues the archive; it is applied the next
+time the backend starts (restart `./dev.sh`, or quit and reopen the desktop
+app), before migrations run. The archive is decrypted and its database
+integrity-checked before live data is touched; a failed restore leaves the
+current data as it was and Settings → Data shows why. The previous database
+is kept as `data/backups/backup_prerestore_*.db`.
 
-```bash
-cd backend && DATA_DIR=data CONFIG_ENV=.env APP_SVC= uv run ../scripts/restore-archive.sh
-```
-
-The previous database is kept as `data/backups/backup_prerestore_*.db`.
+Archives and the database are encrypted with `ENCRYPTION_KEY`: keep a copy
+of it (desktop: `config.env`) somewhere other than the data folder — without
+it no backup can be read. The backend refuses to start if the configured key
+cannot decrypt the existing data.
 
 ## Desktop app (.deb)
 
@@ -74,8 +77,7 @@ The app window starts a bundled backend on 127.0.0.1 and keeps its data in
 `~/.local/share/com.healthmanager.v2/` (`data/health.db`, attachments,
 backups; secrets in `config.env`, where settings such as `BACKUP_COPY_DIR`
 can be added). There is no auto-updater: install a newer .deb to upgrade.
-Restores requested from Settings are applied by `scripts/restore-archive.sh`
-with the app closed.
+Restores requested from Settings are applied when the app is next opened.
 
 ## Test & lint
 
@@ -92,5 +94,4 @@ make lint          # ruff + mypy + eslint + tsc
   `app/schemas`, `app/services`); Alembic migrations run on every boot
 - `frontend/` — React SPA (`src/lib/api-client.ts` is the only fetch
   caller) + Playwright e2e in `frontend/e2e`
-- `scripts/restore-archive.sh` — applies a pending restore request
 - `docs/PLAN.md` — pinned contracts

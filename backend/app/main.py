@@ -46,8 +46,11 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     data_dir = Path("data")
     data_dir.mkdir(exist_ok=True)
-    await create_tables()
+    # Before anything opens the DB: swap in a queued backup, if any.
+    from app.services.backup_service import apply_pending_restore
 
+    apply_pending_restore()
+    await create_tables()
 
     from app.core.scheduler import start_scheduler, stop_scheduler
 

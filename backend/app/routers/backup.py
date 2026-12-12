@@ -21,6 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter(prefix="/backup", tags=["backup"])
 
 
+RESTORE_QUEUED_MESSAGE = (
+    "Restore queued. Restart the app to apply it — quit and reopen the desktop app, "
+    "or restart the server. Your current data is kept as a safety copy."
+)
+
+
 class RestoreRequest(BaseModel):
     filename: str
 
@@ -116,12 +122,26 @@ async def put_backup_schedule(
 
 @router.post("/restore-request", status_code=status.HTTP_202_ACCEPTED)
 async def restore_request(body: RestoreRequest, _: User = Depends(require_instance_admin)) -> dict:
-    """Queue a privileged restore — the root pipeline takes over and the
-    app restarts on the restored data."""
+    """Queue a restore; it is applied the next time the app starts."""
     try:
         backup_service.request_restore(body.filename)
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Backup not found") from exc
-    return {"message": "Restore queued. The system service will restart the app."}
+    return {"message": RESTORE_QUEUED_MESSAGE}
+
+
+@router.get("/restore-status")
+async def restore_status(_: User = Depends(require_instance_admin)) -> dict:
+    """The queued restore (if any) and the outcome of the last one applied."""
+    return {
+        "pending": backup_service.pending_restore(),
+        "last_result": backup_service.last_restore_result(),
+    }
+
+
+@router.delete("/restore-request", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_restore_request(_: User = Depends(require_instance_admin)) -> None:
+    if not backup_service.cancel_restore():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No restore is pending")

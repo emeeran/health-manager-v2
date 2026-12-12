@@ -12,13 +12,16 @@ import { useState } from "react";
 import useSWR from "swr";
 import {
   backupDownloadUrl,
+  cancelRestore,
   createBackup,
   getBackupCopyStatus,
   getBackupSchedule,
+  getRestoreStatus,
   requestRestore,
   updateBackupSchedule,
   type BackupCopyStatus,
   type BackupSchedule,
+  type RestoreStatus,
 } from "../../lib/api/backup";
 import { formatFileSize } from "../../lib/types/attachment";
 import type { BackupInfo } from "../../lib/types/backup";
@@ -36,6 +39,8 @@ export function BackupSection() {
   );
   const { data: copyStatus, mutate: mutateCopyStatus } =
     useSWR<BackupCopyStatus>("/backup/copy-status", getBackupCopyStatus);
+  const { data: restoreStatus, mutate: mutateRestoreStatus } =
+    useSWR<RestoreStatus>("/backup/restore-status", getRestoreStatus);
   const [creating, setCreating] = useState(false);
   const [restoringName, setRestoringName] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,7 +83,7 @@ export function BackupSection() {
   async function handleRestore(backup: BackupInfo) {
     if (
       !window.confirm(
-        `Restore "${backup.filename}"? Current data will be replaced by this archive, and the app restarts while the restore runs. You'll be signed out briefly — wait a minute or two, then sign in again.`,
+        `Restore "${backup.filename}"? It is applied the next time the app starts: all current data will be replaced by this archive (a safety copy of the current database is kept). You'll need to sign in again afterwards.`,
       )
     )
       return;
@@ -87,10 +92,23 @@ export function BackupSection() {
     try {
       const { message } = await requestRestore(backup.filename);
       setNotice(message);
+      await mutateRestoreStatus();
     } catch (err) {
       setError(errorMessage(err, "Restore request failed."));
     } finally {
       setRestoringName(null);
+    }
+  }
+
+  async function handleCancelRestore() {
+    setError(null);
+    try {
+      await cancelRestore();
+      setNotice("Restore cancelled.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not cancel the restore."));
+    } finally {
+      await mutateRestoreStatus();
     }
   }
 
@@ -120,6 +138,10 @@ export function BackupSection() {
       </div>
 
       <CopyStatus status={copyStatus} />
+      <RestoreStatusNote
+        status={restoreStatus}
+        onCancel={() => void handleCancelRestore()}
+      />
 
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">Automatic backup</span>
@@ -237,6 +259,54 @@ export function BackupSection() {
 }
 
 /** Where archives are copied off this machine, and whether that works. */
+function RestoreStatusNote({
+  status,
+  onCancel,
+}: {
+  status?: RestoreStatus;
+  onCancel: () => void;
+}) {
+  if (!status) return null;
+  if (status.pending) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
+        <Undo2 className="size-4 shrink-0" aria-hidden />
+        <span className="flex-1">
+          Restore of <code>{status.pending}</code> is queued — restart the app
+          to apply it.
+        </span>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted"
+        >
+          Cancel restore
+        </button>
+      </div>
+    );
+  }
+  const last = status.last_result;
+  if (!last) return null;
+  if (last.status === "failed") {
+    return (
+      <p className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          The last restore ({last.filename ?? "unknown archive"},{" "}
+          {formatDateTime(last.at)}) failed: {last.error}
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <CheckCircle2 className="size-3.5 text-primary" aria-hidden />
+      Last restored from <code>{last.filename}</code> on{" "}
+      {formatDateTime(last.at)}.
+    </p>
+  );
+}
+
 function CopyStatus({ status }: { status?: BackupCopyStatus }) {
   if (!status) return null;
   if (!status.copy_dir) {

@@ -4,15 +4,19 @@ The archive is a gzipped tar of the SQLite file (online backup via the
 sqlite3 backup API on a temp copy) plus the attachments tree, encrypted
 with the same Fernet key as everything else.
 
-Restore cannot safely swap the DB under a running app — the app writes a
-request file (`.restore-request`) and the ROOT restore pipeline
-(scripts/restore-archive.sh, run by hand or from a systemd path unit) stops the services,
-verifies the staged DB, swaps, and restarts. That privileged script is
-exercised by its own test with env overrides.
+Restore cannot safely swap the DB under a running app, so it is two-step:
+the API writes a request file (`.restore-request`), and the next app start
+applies it in-process (`apply_pending_restore`, called from the lifespan
+before migrations) — validating everything before live data is touched,
+keeping the pre-restore DB as a safety copy, and recording the outcome in
+`.restore-result` for the UI.
 """
 
 import io
+import json
 import logging
+import os
+import shutil
 import re
 import sqlite3
 import tarfile
@@ -28,12 +32,17 @@ from app.core.storage import storage_root
 
 BACKUPS_DIR = Path("data/backups")
 RESTORE_REQUEST = Path("data/.restore-request")
+RESTORE_RESULT = Path("data/.restore-result")
 ARCHIVE_NAME_PATTERN = r"^backup_\d{8}_\d{6}\.tar\.gz\.enc$"
+
+
+def _sqlite_path() -> str:
+    return get_settings().DATABASE_URL.replace("sqlite+aiosqlite:///", "")
 
 
 def _sqlite_snapshot() -> bytes:
     """Consistent copy of the live DB via the sqlite3 backup API."""
-    sqlite_path = get_settings().DATABASE_URL.replace("sqlite+aiosqlite:///", "")
+    sqlite_path = _sqlite_path()
     tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
     tmp.close()
     src = sqlite3.connect(sqlite_path)
@@ -89,14 +98,7 @@ def list_backups() -> list[dict]:
 
 def read_backup(filename: str) -> bytes:
     """Decrypt+validate a backup archive name; return the tar bytes."""
-    import re
-
-    if not re.fullmatch(r"backup_\d{8}_\d{6}\.tar\.gz\.enc", filename):
-        raise ValueError("Invalid backup filename")
-    path = BACKUPS_DIR / filename
-    if not path.is_file():
-        raise FileNotFoundError(filename)
-    return decrypt_bytes(path.read_bytes())
+    return decrypt_bytes(read_backup_bytes(filename))
 
 
 def validate_archive(tar_bytes: bytes) -> None:
@@ -113,14 +115,8 @@ def validate_archive(tar_bytes: bytes) -> None:
 
 
 def request_restore(filename: str) -> None:
-    """Write the request file consumed by the root restore pipeline."""
-    import re
-
-    if not re.fullmatch(r"backup_\d{8}_\d{6}\.tar\.gz\.enc", filename):
-        raise ValueError("Invalid backup filename")
-    path = BACKUPS_DIR / filename
-    if not path.is_file():
-        raise FileNotFoundError(filename)
+    """Queue *filename* for ``apply_pending_restore`` on the next start."""
+    archive_path(filename)  # validates the name and that it exists
     RESTORE_REQUEST.parent.mkdir(parents=True, exist_ok=True)
     RESTORE_REQUEST.write_text(filename + "\n")
 
@@ -248,3 +244,137 @@ def restore_health_db(tar_bytes: bytes, dest_db: Path) -> Path:
                 path.rename(dest_db)
             return dest_db
     raise ValueError("Archive does not contain health.db")
+
+
+# ── In-process restore (applied at startup) ─────────────────────────────
+
+logger = logging.getLogger(__name__)
+
+
+def pending_restore() -> str | None:
+    """Archive name queued for the next start, or None."""
+    try:
+        return RESTORE_REQUEST.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def cancel_restore() -> bool:
+    """Drop a queued restore; True when one was pending."""
+    try:
+        RESTORE_REQUEST.unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def last_restore_result() -> dict | None:
+    try:
+        loaded = json.loads(RESTORE_RESULT.read_text())
+        return loaded if isinstance(loaded, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_result(status: str, filename: str | None, **extra: object) -> dict:
+    result = {
+        "status": status,
+        "filename": filename,
+        "at": datetime.now().isoformat(timespec="seconds"),
+        **extra,
+    }
+    try:
+        RESTORE_RESULT.parent.mkdir(parents=True, exist_ok=True)
+        RESTORE_RESULT.write_text(json.dumps(result))
+    except OSError:
+        logger.warning("Could not write restore result file")
+    return result
+
+
+def _integrity_ok(db_path: Path) -> bool:
+    conn = sqlite3.connect(db_path)
+    try:
+        return bool(conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
+    except sqlite3.DatabaseError:
+        return False
+    finally:
+        conn.close()
+
+
+def apply_pending_restore() -> dict | None:
+    """Apply a queued restore. Must run before anything opens the DB.
+
+    Every check (name, decryption, archive shape, SQLite integrity) runs on a
+    staged copy first; live data is only touched once they all pass. The
+    current DB is kept as ``backups/backup_prerestore_<ts>.db``. The request
+    is always consumed, so a bad archive cannot wedge every start.
+    """
+    filename = pending_restore()
+    if filename is None:
+        return None
+    RESTORE_REQUEST.unlink(missing_ok=True)
+
+    live_db = Path(_sqlite_path())
+    attachments = storage_root()
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    staging = live_db.parent / f".restore-staging-{stamp}"
+    db_swapped = False
+    try:
+        tar_bytes = decrypt_or_raise(read_backup_bytes(filename))
+        validate_archive(tar_bytes)
+        extract_archive(tar_bytes, staging)
+        staged_db = staging / "health.db"
+        if not _integrity_ok(staged_db):
+            raise ValueError("Backup database failed its integrity check")
+
+        # Safety copy of the current DB (backup API folds in any WAL).
+        if live_db.exists():
+            BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+            safety = BACKUPS_DIR / f"backup_prerestore_{stamp}.db"
+            src, dst = sqlite3.connect(live_db), sqlite3.connect(safety)
+            with dst:
+                src.backup(dst)
+            src.close()
+            dst.close()
+
+        live_db.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(staged_db, live_db)
+        db_swapped = True
+        for suffix in ("-wal", "-shm"):
+            Path(f"{live_db}{suffix}").unlink(missing_ok=True)
+
+        staged_attachments = staging / "attachments"
+        if staged_attachments.is_dir():
+            old = attachments.with_name(f".attachments-prerestore-{stamp}")
+            if attachments.exists():
+                os.replace(attachments, old)
+            shutil.move(str(staged_attachments), str(attachments))
+            shutil.rmtree(old, ignore_errors=True)
+    except (ValueError, FileNotFoundError, OSError, sqlite3.DatabaseError) as exc:
+        if db_swapped:  # DB restored, attachments not — say so plainly
+            logger.error("Restore of %s: database restored, attachments failed: %s", filename, exc)
+            return _write_result(
+                "failed", filename, error=f"Database restored, but attachments were not: {exc}"
+            )
+        logger.error("Restore of %s failed; live data left untouched: %s", filename, exc)
+        return _write_result("failed", filename, error=str(exc))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+    logger.info("Restored data from %s", filename)
+    return _write_result("ok", filename)
+
+
+def archive_path(filename: str) -> Path:
+    """Validated archive name → its path (ValueError / FileNotFoundError)."""
+    if not re.fullmatch(ARCHIVE_NAME_PATTERN, filename):
+        raise ValueError("Invalid backup filename")
+    path = BACKUPS_DIR / filename
+    if not path.is_file():
+        raise FileNotFoundError(filename)
+    return path
+
+
+def read_backup_bytes(filename: str) -> bytes:
+    """Validated name → the archive's raw (still encrypted) bytes."""
+    return archive_path(filename).read_bytes()

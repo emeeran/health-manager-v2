@@ -44,20 +44,21 @@ test.describe("Backup & restore", () => {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe(filename);
 
-    // Restore: confirm dialog, then the router's 202 message surfaces.
+    // Restore: confirm dialog, then the router's 202 message and the
+    // pending-restore note surface; cancelling clears the queue.
     page.once("dialog", (dialog) => {
       expect(dialog.message()).toContain(filename);
       void dialog.accept();
     });
     await row.getByRole("button", { name: "Restore" }).click();
+    await expect(section.getByText(/^Restore queued\./)).toBeVisible();
     await expect(
-      section.getByText(
-        "Restore queued. The system service will restart the app.",
-      ),
+      section.getByText(/is queued — restart the app/),
     ).toBeVisible();
+    await section.getByRole("button", { name: "Cancel restore" }).click();
+    await expect(section.getByRole("status")).toHaveText("Restore cancelled.");
 
-    // The request marker is a dev-filesystem artefact — clean it up so no
-    // restore pipeline ever picks up an e2e request.
+    // Belt and braces: never leave a request for the next e2e backend start.
     rmSync(RESTORE_REQUEST, { force: true });
   });
 

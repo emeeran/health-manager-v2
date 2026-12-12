@@ -44,12 +44,33 @@ export function backupDownloadUrl(filename: string): string {
 }
 
 /**
- * Queue a privileged restore. The backend restarts while applying it, so the
- * caller should warn before confirming.
+ * Queue a restore. It is applied the next time the backend starts (desktop:
+ * quit and reopen the app), so the caller should warn before confirming.
  */
 export function requestRestore(filename: string): Promise<{ message: string }> {
   return apiRequest<{ message: string }>("/backup/restore-request", {
     method: "POST",
     body: { filename },
   });
+}
+
+/** Outcome the backend recorded when it last applied a restore at startup. */
+export interface RestoreResult {
+  status: "ok" | "failed";
+  filename: string | null;
+  at: string;
+  error?: string;
+}
+
+export interface RestoreStatus {
+  pending: string | null;
+  last_result: RestoreResult | null;
+}
+
+export function getRestoreStatus(): Promise<RestoreStatus> {
+  return apiRequest<RestoreStatus>("/backup/restore-status");
+}
+
+export function cancelRestore(): Promise<void> {
+  return apiRequest<void>("/backup/restore-request", { method: "DELETE" });
 }
