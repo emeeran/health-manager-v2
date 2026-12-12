@@ -59,6 +59,17 @@ def decrypt_secret(ciphertext: str | None) -> str | None:
     return ciphertext
 
 
+def is_decryptable(token: str) -> bool:
+    """True when any configured key decrypts *token* (a Fernet string)."""
+    for fernet in _fernet_instances():
+        try:
+            fernet.decrypt(token.encode())
+            return True
+        except InvalidToken:
+            continue
+    return False
+
+
 def encrypt_bytes(data: bytes) -> bytes:
     """Encrypt raw bytes (files at rest). Primary key only — anything we
     write, we read with the same key; legacy keys apply to DB columns."""

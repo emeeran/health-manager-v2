@@ -26,6 +26,11 @@ def _parse_port() -> int:
     return int(os.environ.get("HM_PORT", "8000"))
 
 
+def _has_existing_data() -> bool:
+    db = Path("data") / "health.db"
+    return db.is_file() and db.stat().st_size > 0
+
+
 def _ensure_secrets(config_path: Path) -> None:
     """Idempotently fill missing secrets (Fernet-compatible key format)."""
     values: dict[str, str] = {}
@@ -41,6 +46,16 @@ def _ensure_secrets(config_path: Path) -> None:
         values["SECRET_KEY"] = secrets.token_urlsafe(48)
         changed = True
     if not values.get("ENCRYPTION_KEY"):
+        if _has_existing_data():
+            # A new key cannot read data written under the old one; the
+            # backend's startup key check will refuse to run if so. Say why.
+            print(
+                f"WARNING: {config_path} has no ENCRYPTION_KEY but data/health.db "
+                "exists. Generating a new key; if the data was encrypted with a "
+                "previous key the app will refuse to start until you restore the "
+                "original config.env.",
+                file=sys.stderr,
+            )
         values["ENCRYPTION_KEY"] = base64.urlsafe_b64encode(os.urandom(32)).decode()
         changed = True
 
@@ -75,7 +90,7 @@ def main() -> None:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         os.environ.setdefault("FRONTEND_DIST", str(Path(meipass) / "frontend"))
-    Path("data").mkdir(exist_ok=True)
+    Path("data").mkdir(mode=0o700, exist_ok=True)
 
     _ensure_secrets(Path("config.env"))
 

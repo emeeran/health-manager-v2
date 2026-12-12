@@ -51,6 +51,9 @@ async def lifespan(app: FastAPI):
 
     apply_pending_restore()
     await create_tables()
+    from app.core.key_check import verify_encryption_key
+
+    await verify_encryption_key()
 
     from app.core.scheduler import start_scheduler, stop_scheduler
 
