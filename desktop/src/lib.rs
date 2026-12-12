@@ -105,11 +105,27 @@ fn pick_stable_port(data_dir: &std::path::Path) -> u16 {
         .unwrap_or(8321)
 }
 
-fn wait_until_ready(port: u16, timeout: Duration) -> bool {
+#[derive(Debug, PartialEq)]
+enum Readiness {
+    Ready,
+    /// The sidecar exited before becoming ready (crash, refused key, …).
+    Exited(String),
+    TimedOut,
+}
+
+fn wait_until_ready(
+    port: u16,
+    timeout: Duration,
+    mut exited: impl FnMut() -> Option<String>,
+) -> Readiness {
     // Raw HTTP/1.0 GET: a TCP connect is not enough — uvicorn binds
-    // before the lifespan (migrations) finishes.
+    // before the lifespan (migrations) finishes. Poll the child too, so a
+    // backend that dies on startup fails in ~0.5 s instead of the timeout.
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
+        if let Some(status) = exited() {
+            return Readiness::Exited(status);
+        }
         if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) {
             let request = format!("GET /api/v1/health/ready HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n");
             if std::io::Write::write_all(&mut stream, request.as_bytes()).is_ok() {
@@ -120,13 +136,45 @@ fn wait_until_ready(port: u16, timeout: Duration) -> bool {
                     && first.starts_with(b"HTTP/")
                     && &first[9..12] == b"200"
                 {
-                    return true;
+                    return Readiness::Ready;
                 }
             }
         }
         thread::sleep(Duration::from_millis(500));
     }
-    false
+    Readiness::TimedOut
+}
+
+const LOG_NAME: &str = "backend.log";
+const LOG_ROTATE_BYTES: u64 = 2 * 1024 * 1024;
+const LOG_TAIL_BYTES: u64 = 64 * 1024;
+
+/// Open the backend log for appending (keeping the previous run's crash
+/// evidence), rotating to backend.log.1 once it passes LOG_ROTATE_BYTES.
+fn open_log(data_dir: &Path) -> std::io::Result<std::fs::File> {
+    let path = data_dir.join(LOG_NAME);
+    if std::fs::metadata(&path).map(|m| m.len() > LOG_ROTATE_BYTES).unwrap_or(false) {
+        let _ = std::fs::rename(&path, data_dir.join(format!("{LOG_NAME}.1")));
+    }
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    std::io::Write::write_all(&mut file, format!("\n=== backend start (unix {stamp}) ===\n").as_bytes())?;
+    Ok(file)
+}
+
+/// Last LOG_TAIL_BYTES of the log — enough for the error page, bounded
+/// now that the file is appended to across launches.
+fn read_log_tail(path: &Path) -> std::io::Result<String> {
+    use std::io::{Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(LOG_TAIL_BYTES)))?;
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf)?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 fn spawn_backend(resource_dir: &Path, port: u16, data_dir: &Path) -> std::io::Result<Child> {
@@ -139,7 +187,7 @@ fn spawn_backend(resource_dir: &Path, port: u16, data_dir: &Path) -> std::io::Re
             format!("sidecar missing: {}", exe.display()),
         ));
     }
-    let log = std::fs::File::create(data_dir.join("backend.log"))?;
+    let log = open_log(data_dir)?;
     let log_err = log.try_clone()?;
     Command::new(exe)
         .arg(format!("--port={port}"))
@@ -181,10 +229,28 @@ fn kill_process_tree(pid: u32) {
     for p in &to_kill {
         unsafe { libc::kill(*p, libc::SIGTERM); }
     }
-    thread::sleep(Duration::from_millis(600));
-    for p in &to_kill {
+    // Give uvicorn time to stop the scheduler and checkpoint SQLite before
+    // escalating; most shutdowns finish well inside this window.
+    let deadline = Instant::now() + SHUTDOWN_GRACE;
+    while Instant::now() < deadline && to_kill.iter().any(|p| is_running(*p)) {
+        thread::sleep(Duration::from_millis(100));
+    }
+    for p in to_kill.iter().filter(|p| is_running(**p)) {
         unsafe { libc::kill(*p, libc::SIGKILL); }
     }
+}
+
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+
+/// Alive and not a zombie (an exited child stays in /proc until reaped).
+fn is_running(pid: i32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|stat| {
+            stat.rsplit_once(')')
+                .and_then(|(_, rest)| rest.split_whitespace().next().map(|s| s != "Z"))
+        })
+        .unwrap_or(false)
 }
 
 fn boot(app: &tauri::AppHandle) -> Result<(), String> {
@@ -193,15 +259,27 @@ fn boot(app: &tauri::AppHandle) -> Result<(), String> {
     let data_dir = state.data_dir.clone();
     let port = state.port;
 
+    // Retry path: a previous (slow or wedged) backend may still hold the
+    // port — stop it first or the new one cannot bind.
+    kill_sidecar(&state.child);
     let child = spawn_backend(&resource_dir, port, &data_dir)
         .map_err(|e| format!("failed to spawn backend: {e}"))?;
     *state.child.lock().unwrap() = Some(child);
 
-    // Mirror backend output to our stderr for debugging.
-    // (The log file is the source of truth; see get_boot_log.)
-
-    if !wait_until_ready(port, Duration::from_secs(90)) {
-        return Err(format!("backend not ready on port {port} after 90s"));
+    // The log file is the source of truth; see get_boot_log.
+    let exited = || {
+        let mut guard = state.child.lock().unwrap();
+        let status = guard.as_mut()?.try_wait().ok().flatten()?;
+        guard.take(); // reaped — nothing left to kill
+        Some(status.to_string())
+    };
+    match wait_until_ready(port, Duration::from_secs(90), exited) {
+        Readiness::Ready => {}
+        Readiness::Exited(status) => return Err(format!("backend exited during startup ({status})")),
+        Readiness::TimedOut => {
+            kill_sidecar(&state.child);
+            return Err(format!("backend not ready on port {port} after 90s"));
+        }
     }
     let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     if let Some(window) = app.get_webview_window("main") {
@@ -210,16 +288,19 @@ fn boot(app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Async + spawn_blocking: a sync command runs on the main thread, and boot
+/// can block for up to 90 s, which would freeze the window.
 #[tauri::command]
-fn retry_backend(app: tauri::AppHandle) -> Result<(), String> {
-    boot(&app)
+async fn retry_backend(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || boot(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 fn get_boot_log(app: tauri::AppHandle) -> String {
     let state = app.state::<AppState>();
-    std::fs::read_to_string(state.data_dir.join("backend.log"))
-        .unwrap_or_else(|_| "no log yet".into())
+    read_log_tail(&state.data_dir.join(LOG_NAME)).unwrap_or_else(|_| "no log yet".into())
 }
 
 #[tauri::command]
@@ -230,15 +311,24 @@ fn quit_app(app: tauri::AppHandle) {
 pub fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Second launch: focus the existing window.
+            // Second launch: bring the existing window back, even if it
+            // was hidden to the tray or minimised.
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let data_dir = dirs_data();
             std::fs::create_dir_all(data_dir.join("data")).ok();
+            // Health data + config.env (keys) live here: owner-only.
+            {
+                use std::os::unix::fs::PermissionsExt;
+                for dir in [data_dir.clone(), data_dir.join("data")] {
+                    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                }
+            }
             let port = pick_stable_port(&data_dir);
             std::fs::write(data_dir.join("backend.port"), port.to_string()).ok();
             app.manage(AppState {
@@ -284,22 +374,20 @@ pub fn main() {
         .build(tauri::generate_context!())
         .expect("error building tauri application")
         .run(|app_handle, event| {
-            if let tauri::RunEvent::ExitRequested { .. } = event {
+            // ExitRequested covers window close / app.exit; Exit is the
+            // final event on every path. kill_sidecar is idempotent.
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
                 kill_sidecar(&app_handle.state::<AppState>().child);
             }
         });
 }
 
 fn kill_sidecar(mutex: &Mutex<Option<Child>>) {
-    let pid = mutex.lock().unwrap().as_ref().map(|c| c.id());
-    if let Some(pid) = pid {
-        kill_process_tree(pid);
-    }
-    if let Ok(mut guard) = mutex.try_lock()
-        && let Some(child) = guard.as_mut()
-    {
-        let _ = child.kill();
-    }
+    // Take the child so a second call (ExitRequested then Exit) is a no-op.
+    let Some(mut child) = mutex.lock().unwrap().take() else { return };
+    kill_process_tree(child.id());
+    let _ = child.kill();
+    let _ = child.wait(); // reap — no zombie left behind
 }
 
 fn dirs_data() -> PathBuf {
@@ -334,6 +422,47 @@ mod tests {
             .unwrap()
             .port();
         assert_eq!(find_listener_pid(port), None);
+    }
+
+    #[test]
+    fn readiness_reports_early_exit_without_waiting_for_timeout() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let start = Instant::now();
+        let got = wait_until_ready(port, Duration::from_secs(30), || Some("exit status: 1".into()));
+        assert_eq!(got, Readiness::Exited("exit status: 1".into()));
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn readiness_times_out_when_nothing_listens() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert_eq!(wait_until_ready(port, Duration::from_millis(50), || None), Readiness::TimedOut);
+    }
+
+    #[test]
+    fn log_appends_across_launches_and_tail_is_bounded() {
+        let dir = std::env::temp_dir().join(format!("hm-log-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for run in ["first run crashed", "second run"] {
+            let mut f = open_log(&dir).unwrap();
+            std::io::Write::write_all(&mut f, run.as_bytes()).unwrap();
+        }
+        let log = read_log_tail(&dir.join(LOG_NAME)).unwrap();
+        assert!(log.contains("first run crashed") && log.contains("second run"));
+
+        std::fs::write(dir.join(LOG_NAME), vec![b'x'; (LOG_TAIL_BYTES * 2) as usize]).unwrap();
+        assert_eq!(read_log_tail(&dir.join(LOG_NAME)).unwrap().len() as u64, LOG_TAIL_BYTES);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn kill_process_tree_stops_a_child_and_its_grandchild() {
+        let mut child = Command::new("sh").args(["-c", "sleep 30 & wait"]).spawn().unwrap();
+        thread::sleep(Duration::from_millis(200));
+        kill_process_tree(child.id());
+        let status = child.wait().unwrap();
+        assert!(!status.success());
+        assert!(!is_running(child.id() as i32));
     }
 
     #[test]

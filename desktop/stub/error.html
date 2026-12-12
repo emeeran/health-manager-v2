@@ -24,6 +24,7 @@
         font-size: 14px;
       }
       #retry { background: #4da3ff; color: #0a1628; }
+      #retry:disabled { opacity: 0.6; cursor: progress; }
       #quit { background: transparent; color: #9fb3cc; }
     </style>
   </head>
@@ -39,10 +40,28 @@
       async function invoke(cmd) {
         return window.__TAURI_INTERNALS__.invoke(cmd);
       }
-      invoke("get_boot_log")
-        .then((log) => (document.getElementById("log").textContent = log.slice(-4096) || "(empty)"))
-        .catch(() => (document.getElementById("log").textContent = "(log unavailable)"));
-      document.getElementById("retry").onclick = () => invoke("retry_backend");
+      const logEl = document.getElementById("log");
+      const retry = document.getElementById("retry");
+      function loadLog() {
+        return invoke("get_boot_log")
+          .then((log) => (logEl.textContent = log.slice(-4096) || "(empty)"))
+          .catch(() => (logEl.textContent = "(log unavailable)"));
+      }
+      loadLog();
+      // On success the shell navigates away; on failure show the new log.
+      retry.onclick = async () => {
+        retry.disabled = true;
+        retry.textContent = "Starting…";
+        try {
+          await invoke("retry_backend");
+        } catch (err) {
+          await loadLog();
+          logEl.textContent += "\n\n" + String(err);
+        } finally {
+          retry.disabled = false;
+          retry.textContent = "Retry";
+        }
+      };
       document.getElementById("quit").onclick = () => invoke("quit_app");
     </script>
   </body>
