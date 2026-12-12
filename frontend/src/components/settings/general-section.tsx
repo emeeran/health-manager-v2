@@ -138,7 +138,12 @@ export function GeneralSection() {
                 )}
               >
                 {selected && <Check className="size-3.5" aria-hidden />}
-                {option.label}
+                <span lang={option.value}>{option.label}</span>
+                {option.partial && (
+                  <span className="rounded bg-muted px-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    {t.settings.general.languagePartial}
+                  </span>
+                )}
               </button>
             );
           })}

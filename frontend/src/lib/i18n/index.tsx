@@ -12,11 +12,17 @@ import { ta } from "./ta";
 
 export type Language = "en" | "pt" | "ta" | "hi";
 
-export const LANGUAGES: readonly { value: Language; label: string }[] = [
+/** `partial`: only navigation, banners and settings are translated; the
+ * rest of the app stays English. Shown in the picker so nobody expects more. */
+export const LANGUAGES: readonly {
+  value: Language;
+  label: string;
+  partial?: boolean;
+}[] = [
   { value: "en", label: "English" },
-  { value: "ta", label: "தமிழ்" },
-  { value: "hi", label: "हिन्दी" },
-  { value: "pt", label: "Português" },
+  { value: "ta", label: "தமிழ்", partial: true },
+  { value: "hi", label: "हिन्दी", partial: true },
+  { value: "pt", label: "Português", partial: true },
 ];
 
 const LANG_STORAGE_KEY = "lang";

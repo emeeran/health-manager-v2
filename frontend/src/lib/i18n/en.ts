@@ -48,7 +48,8 @@ export const en = {
       themeDark: "Dark",
       language: "Language",
       languageHint:
-        "Applies to navigation and settings; more surfaces over time.",
+        "Languages marked partial translate navigation and settings only; the rest of the app stays in English.",
+      languagePartial: "partial",
     },
     data: {
       heading: "Data",

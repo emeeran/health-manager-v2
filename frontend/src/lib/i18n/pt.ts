@@ -44,7 +44,8 @@ export const pt: Dictionary = {
       themeDark: "Escuro",
       language: "Idioma",
       languageHint:
-        "Aplica-se à navegação e às configurações; mais áreas ao longo do tempo.",
+        "Idiomas marcados como parciais traduzem apenas a navegação e as configurações; o restante do app continua em inglês.",
+      languagePartial: "parcial",
     },
     data: {
       heading: "Dados",
