@@ -14,7 +14,7 @@ import {
   type TrendPoint,
   type TrendSeries,
 } from "../../lib/types/lab-trend";
-import { INPUT_CLASS, cn, errorMessage, formatDate } from "../../lib/utils";
+import { INPUT_CLASS, cn, errorMessage, formatDate, parseIsoDate } from "../../lib/utils";
 import { LabTrendChart } from "./lab-trend-chart";
 
 const FLAG_TEXT: Record<string, string> = {
@@ -51,7 +51,7 @@ export function ChangeSince({ series }: { series: TrendSeries }) {
       <Icon className="size-3.5" aria-hidden />
       {series.change > 0 ? "+" : ""}
       {formatLabValue(series.change)} since{" "}
-      {MONTH_YEAR.format(new Date(series.previous.date))}
+      {MONTH_YEAR.format(parseIsoDate(series.previous.date))}
     </span>
   );
 }

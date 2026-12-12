@@ -3,10 +3,11 @@ import { CareTeamSection } from "./care-team-section";
 import AppointmentsSection from "../appointments/appointments-section";
 import RemindersSection from "../reminders/reminders-section";
 import type { Member } from "../../lib/types/member";
+import { parseIsoDate } from "../../lib/utils";
 
 function ageFrom(birthDate: string | null): number | null {
   if (!birthDate) return null;
-  const born = new Date(birthDate);
+  const born = parseIsoDate(birthDate);
   if (Number.isNaN(born.getTime())) return null;
   const now = new Date();
   let age = now.getFullYear() - born.getFullYear();
