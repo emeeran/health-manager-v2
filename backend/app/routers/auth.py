@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -31,6 +31,14 @@ from app.schemas.auth import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_COOKIE = "refresh_token"
+
+# Two tabs refreshing with the same cookie at once is a benign race, not a
+# theft: a token rotated this recently is refused but does not nuke the family.
+REPLAY_GRACE = timedelta(seconds=30)
+
+# Verified against when the username is unknown, so a miss costs the same
+# argon2 time as a wrong password and response timing can't enumerate users.
+_DUMMY_HASH = hash_password(uuid.uuid4().hex)
 
 
 def _hash_refresh(value: str) -> str:
@@ -63,13 +71,17 @@ def _set_cookies(response: Response, access: str, refresh: str) -> None:
     )
 
 
-async def _issue(response: Response, user: User, db: AsyncSession) -> AuthResponse:
+async def _issue(
+    response: Response, user: User, db: AsyncSession, family_id: uuid.UUID | None = None
+) -> AuthResponse:
+    """Mint access + refresh cookies; a new login starts a new family."""
     access, _ = create_access_token(str(user.id))
     refresh_value = _new_refresh_value()
     settings = get_settings()
     db.add(
         RefreshToken(
             user_id=user.id,
+            family_id=family_id or uuid.uuid4(),
             token_hash=_hash_refresh(refresh_value),
             expires_at=datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_DAYS),
         )
@@ -123,10 +135,21 @@ async def register(
 
 @router.post("/login", response_model=AuthResponse)
 async def login(
-    body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)
+    body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)
 ) -> AuthResponse:
+    # Per-IP limits don't stop guessing one account from many addresses.
+    limiter = getattr(request.app.state, "login_user_rate_limiter", None)
+    if limiter is not None:
+        allowed, retry_after = await limiter.check(f"login:{body.username.casefold()}")
+        if not allowed:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "Too many sign-in attempts for this account. Try again shortly.",
+                headers={"Retry-After": str(retry_after)},
+            )
     user = await db.scalar(select(User).where(User.username == body.username))
-    if user is None or not verify_password(body.password, user.password_hash):
+    password_ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
+    if user is None or not password_ok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account disabled")
@@ -140,17 +163,41 @@ async def refresh(
     value = request.cookies.get(REFRESH_COOKIE)
     if not value:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing refresh token")
-    row = await db.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == _hash_refresh(value))
-    )
+    token_hash = _hash_refresh(value)
     now = datetime.now(UTC)
-    if row is None or row.revoked_at is not None or row.expires_at.replace(tzinfo=UTC) < now:
+    # Rotate atomically: only one caller can flip revoked_at for a token, so
+    # two concurrent refreshes with the same cookie can't both succeed.
+    rotated = await db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.token_hash == token_hash,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > now,
+        )
+        .values(revoked_at=now)
+    )
+    row = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    if rotated.rowcount != 1 or row is None:  # type: ignore[attr-defined]
+        if row is not None and row.revoked_at is not None:
+            revoked_at = row.revoked_at.replace(tzinfo=UTC)
+            if now - revoked_at > REPLAY_GRACE:
+                await _revoke_family(db, row, now)
+                await db.commit()  # persist before raising (get_db rolls back)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token")
     user = await db.get(User, row.user_id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unknown user")
-    row.revoked_at = now  # rotation: single use
-    return await _issue(response, user, db)
+    return await _issue(response, user, db, family_id=row.family_id or row.id)
+
+
+async def _revoke_family(db: AsyncSession, row: RefreshToken, now: datetime) -> None:
+    """Revoke every live token descended from the same login as *row*."""
+    family = row.family_id or row.id
+    await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -160,8 +207,8 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
         row = await db.scalar(
             select(RefreshToken).where(RefreshToken.token_hash == _hash_refresh(value))
         )
-        if row and row.revoked_at is None:
-            row.revoked_at = datetime.now(UTC)
+        if row is not None:  # end this session everywhere it was rotated to
+            await _revoke_family(db, row, datetime.now(UTC))
     response.delete_cookie("access_token", path="/")
     response.delete_cookie(REFRESH_COOKIE, path="/api/v1/auth")
     await db.commit()

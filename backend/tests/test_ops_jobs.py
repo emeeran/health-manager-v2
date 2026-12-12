@@ -510,3 +510,56 @@ async def test_health_detail_with_key(client, monkeypatch):
 
     wrong = await client.get("/api/v1/health/detail", headers={"X-Health-Key": "nope"})
     assert wrong.status_code == 403
+
+
+async def test_forwarded_for_ignored_unless_proxy_trusted(mini_app, monkeypatch):
+    """A spoofed X-Forwarded-For must not mint a fresh rate-limit bucket."""
+    from app.core.config import get_settings
+
+    mini_app.state.auth_rate_limiter.limit = 2
+    transport = httpx.ASGITransport(app=mini_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        codes = [
+            (
+                await c.post(
+                    "/api/v1/auth/login", json={}, headers={"X-Forwarded-For": f"10.0.0.{i}"}
+                )
+            ).status_code
+            for i in range(3)
+        ]
+    assert codes == [200, 200, 429]
+
+    monkeypatch.setattr(get_settings(), "TRUST_PROXY_HEADERS", True)
+    mini_app.state.auth_rate_limiter.window._hits.clear()
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        # Trusted: the last hop (appended by our proxy) is the key, so a
+        # client-claimed first hop changes nothing…
+        same_proxy_hop = [
+            (
+                await c.post(
+                    "/api/v1/auth/login",
+                    json={},
+                    headers={"X-Forwarded-For": f"6.6.6.{i}, 1.2.3.4"},
+                )
+            ).status_code
+            for i in range(3)
+        ]
+        # …while a genuinely different client is a different bucket.
+        other = await c.post("/api/v1/auth/login", json={}, headers={"X-Forwarded-For": "5.6.7.8"})
+    assert same_proxy_hop == [200, 200, 429]
+    assert other.status_code == 200
+
+
+async def test_refresh_and_logout_use_general_tier(mini_app):
+    mini_app.state.auth_rate_limiter.limit = 1
+
+    @mini_app.post("/api/v1/auth/refresh")
+    async def refresh() -> dict:
+        return {"ok": True}
+
+    transport = httpx.ASGITransport(app=mini_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        codes = [(await c.post("/api/v1/auth/refresh")).status_code for _ in range(5)]
+        assert codes == [200] * 5
+        assert (await c.post("/api/v1/auth/login", json={})).status_code == 200
+        assert (await c.post("/api/v1/auth/login", json={})).status_code == 429

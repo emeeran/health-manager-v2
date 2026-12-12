@@ -11,11 +11,13 @@ ends until superseded.
   `{"detail": ...}`.
 - **Auth**: httpOnly cookies. `access_token` (30 min, path=/) + `refresh_token`
   (7 days, path=/api/v1/auth). Argon2 password hashes. HS256 JWTs with `jti`.
-  Refresh rotation with family revocation on replay (added in Phase 2).
+  Refresh rotation with family revocation on replay (`refresh_tokens.family_id`,
+  30 s grace for concurrent tabs).
   Bearer header fallback accepted. No 2FA.
 - **Env**: `APP_ENV` (development|production), `SECRET_KEY`,
   `ENCRYPTION_KEY` (dev: derived from SECRET_KEY), `DATABASE_URL`
-  (sqlite+aiosqlite), `CORS_ORIGINS`, `ALLOW_REGISTRATION` (unset = first account only), `BACKUP_COPY_DIR`.
+  (sqlite+aiosqlite), `CORS_ORIGINS`, `ALLOW_REGISTRATION` (unset = first account only), `BACKUP_COPY_DIR`,
+  `TRUST_PROXY_HEADERS` (default off: X-Forwarded-For ignored).
   Production hard-requires SECRET_KEY + ENCRYPTION_KEY.
 - **DB**: async SQLAlchemy 2.0, SQLite WAL default. Alembic from Phase 2
   (Phase 1 uses metadata.create_all).

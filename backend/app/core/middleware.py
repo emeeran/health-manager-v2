@@ -147,13 +147,26 @@ _RATE_LIMIT_SKIP_PREFIXES = ("/api/v1/health", "/health", "/docs", "/openapi.jso
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    real = request.headers.get("x-real-ip")
-    if real:
-        return real.strip()
+    """Rate-limit key for the caller.
+
+    Forwarding headers are client-controlled unless a trusted proxy sets
+    them, so they count only with TRUST_PROXY_HEADERS. Then the *last*
+    X-Forwarded-For hop is used — the one our proxy appended; earlier hops
+    are whatever the client claimed.
+    """
+    if get_settings().TRUST_PROXY_HEADERS:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[-1].strip()
+        real = request.headers.get("x-real-ip")
+        if real:
+            return real.strip()
     return request.client.host if request.client else "unknown"
+
+
+# Credential-guessing entrypoints get the strict tier. Refresh/logout/me are
+# called routinely by a signed-in app and use the general tier.
+_AUTH_STRICT_PATHS = ("/api/v1/auth/login", "/api/v1/auth/register")
 
 
 def _size_limit_bytes(path: str) -> int:
@@ -184,6 +197,10 @@ def configure_middleware(app: FastAPI, *, hsts: bool | None = None) -> None:
         get_settings().RATE_LIMIT_GENERAL, window
     )
     app.state.auth_rate_limiter = SlidingWindowRateLimiter(get_settings().RATE_LIMIT_AUTH, window)
+    # Per-username login attempts, across all IPs (see routers/auth.login).
+    app.state.login_user_rate_limiter = SlidingWindowRateLimiter(
+        get_settings().RATE_LIMIT_AUTH, window
+    )
     app.state.rate_limit_backend = "memory"
 
     @app.middleware("http")
@@ -211,11 +228,9 @@ def configure_middleware(app: FastAPI, *, hsts: bool | None = None) -> None:
                 pass
 
         ip = _client_ip(request)
-        # Stricter tier for credential entrypoints — /auth/me keeps the
-        # general limit (called on app load, not a brute-force target).
         limiter: SlidingWindowRateLimiter
         key: str
-        if path.startswith("/api/v1/auth/") and not path.startswith("/api/v1/auth/me"):
+        if path in _AUTH_STRICT_PATHS:
             limiter = request.app.state.auth_rate_limiter
             key = f"auth:{ip}"
         else:

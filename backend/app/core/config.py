@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_WINDOW_SECONDS: int = 60
     RATE_LIMIT_GENERAL: int = 100
     RATE_LIMIT_AUTH: int = 10
+    # Honour X-Forwarded-For / X-Real-IP only behind a reverse proxy you run.
+    # Off by default: any client can send these headers, and trusting them
+    # gives every request a fresh rate-limit bucket.
+    TRUST_PROXY_HEADERS: bool = False
 
     # ── Single-process deploy ────────────────────────────
     # SERVE_FRONTEND=true makes the backend serve the built SPA same-origin
