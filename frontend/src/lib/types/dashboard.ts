@@ -58,7 +58,22 @@ export interface DashboardMember {
   health_score?: number | null;
 }
 
+export interface RefillReminder {
+  member_id: string;
+  member_name: string;
+  medicine: string;
+  dosage: string | null;
+  end_date: string | null;
+  supply_ends_on: string | null;
+  days_remaining: number | null;
+}
+
 export interface DashboardSummary {
+  medication_summary?: {
+    total_active_medications: number;
+    members_with_medications: number;
+    refill_reminders: RefillReminder[];
+  };
   alerts?: DashboardAlert[];
   scores?: MemberScore[];
   record_activity?: DashboardRecordActivity;

@@ -69,6 +69,11 @@ export interface Medication {
   timing: string | null;
   duration_days: number | null;
   start_date: string | null;
+  end_date: string | null;
+  /** Derived server-side: end_date, else start_date + duration_days. */
+  supply_ends_on: string | null;
+  /** Whole days until supply ends; negative once it has run out. */
+  days_remaining: number | null;
   schedule_type: ScheduleType;
   schedule_json: MedicationSchedule | null;
   provider_name: string | null;
@@ -171,4 +176,33 @@ export function medicationSlotTime(
 /** Human duration for the schedule table: "30 days" or the ongoing default. */
 export function medicationDurationLabel(med: Medication): string {
   return med.duration_days ? `${med.duration_days} days` : "Until next review";
+}
+
+/** Days-remaining window that turns the refill badge amber (mirrors REFILL_ALERT_DAYS). */
+export const REFILL_WARN_DAYS = 5;
+
+/** "Runs out in 3 days" / "Runs out today" / "Ran out 2 days ago". */
+export function refillLabel(daysRemaining: number): string {
+  const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+  if (daysRemaining > 0) return `Runs out in ${plural(daysRemaining)}`;
+  if (daysRemaining === 0) return "Runs out today";
+  return `Ran out ${plural(-daysRemaining)} ago`;
+}
+
+/** New end_date after a refill: one more course counted from the later of
+ * the current supply end and today (ISO dates, local calendar). */
+export function extendedSupplyEnd(
+  med: Pick<Medication, "supply_ends_on" | "duration_days">,
+  today: Date = new Date(),
+): string {
+  const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (med.supply_ends_on) {
+    const [y, m, d] = med.supply_ends_on.split("-").map(Number);
+    const ends = new Date(y, m - 1, d);
+    if (ends > base) base.setTime(ends.getTime());
+  }
+  base.setDate(base.getDate() + (med.duration_days ?? 30));
+  const mm = String(base.getMonth() + 1).padStart(2, "0");
+  const dd = String(base.getDate()).padStart(2, "0");
+  return `${base.getFullYear()}-${mm}-${dd}`;
 }

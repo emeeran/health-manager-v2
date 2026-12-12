@@ -6,6 +6,7 @@ import {
   deleteMedication,
   updateMedication,
 } from "../../lib/api/medications";
+import { RefillBadge } from "./refill-badge";
 import { listProviders } from "../../lib/api/providers";
 import {
   DEFAULT_SLOT_TIMES,
@@ -13,9 +14,11 @@ import {
   MEDICATION_SLOTS,
   MEDICATION_STATUSES,
   SCHEDULE_TYPES,
+  REFILL_WARN_DAYS,
   SCHEDULE_TYPE_LABELS,
   SLOT_LABELS,
   doseFormClass,
+  extendedSupplyEnd,
   medicationDurationLabel,
   medicationSlotTime,
   usedMedicationSlots,
@@ -211,9 +214,25 @@ function MedicationRow({
   onChange: () => void;
   onEdit: () => void;
 }) {
-  const [busy, setBusy] = useState<"delete" | null>(null);
+  const [busy, setBusy] = useState<"delete" | "refill" | null>(null);
   const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
+
+  /** Push the supply end forward by one course (duration_days, else 30). */
+  async function refilled() {
+    setBusy("refill");
+    setError(null);
+    try {
+      await updateMedication(memberId, medication.id, {
+        end_date: extendedSupplyEnd(medication),
+      });
+      onChange();
+    } catch {
+      setError("Refill update failed");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function remove() {
     const ok = await confirm({
@@ -252,6 +271,21 @@ function MedicationRow({
         </p>
         <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
           {medication.dosage && <span>{medication.dosage}</span>}
+          {medication.status === "active" && (
+            <RefillBadge daysRemaining={medication.days_remaining} />
+          )}
+          {medication.status === "active" &&
+            medication.days_remaining !== null &&
+            medication.days_remaining <= REFILL_WARN_DAYS && (
+              <button
+                type="button"
+                onClick={() => void refilled()}
+                disabled={busy !== null}
+                className="rounded-full border border-border px-2 py-0.5 font-medium hover:bg-muted disabled:opacity-50"
+              >
+                {busy === "refill" ? "Saving…" : "Refilled"}
+              </button>
+            )}
           {medication.schedule_type !== "daily" && (
             <span
               className={cn(

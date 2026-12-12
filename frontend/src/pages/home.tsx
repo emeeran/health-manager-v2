@@ -7,6 +7,7 @@ import {
   QuickActions,
 } from "../components/home/dashboard-cards";
 import { ActivityFeed } from "../components/home/activity-feed";
+import { RefillReminders } from "../components/home/refill-reminders";
 import { UpcomingAppointments } from "../components/home/upcoming-appointments";
 import { getDashboardSummary } from "../lib/api/dashboard";
 import { listMembers } from "../lib/api/members";
@@ -79,6 +80,10 @@ export default function Home() {
       <QuickActions firstMemberId={firstMemberId} />
 
       <AlertStrip alerts={alerts} />
+
+      <RefillReminders
+        reminders={summary?.medication_summary?.refill_reminders ?? []}
+      />
 
       <UpcomingAppointments />
 

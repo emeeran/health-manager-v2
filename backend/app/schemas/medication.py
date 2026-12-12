@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.models.medication import MedicationStatus
 from app.services.dosing import SLOT_TIMES
+from app.services.refill import days_remaining, supply_ends_on
 from app.schemas._datetime import UTCDateTime
 
 VALID_SLOTS = set(SLOT_TIMES)
@@ -139,6 +140,9 @@ class MedicationResponse(BaseModel):
     schedule_json: dict | None
     provider_name: str | None
     notes: str | None
+    # Derived: end_date, else start_date + duration_days; None when open-ended.
+    supply_ends_on: date | None = None
+    days_remaining: int | None = None
     created_at: UTCDateTime
 
     model_config = {"from_attributes": True}
@@ -162,5 +166,7 @@ def to_response(med) -> MedicationResponse:  # noqa: ANN001
         schedule_json=(json.loads(med.schedule_json) if med.schedule_json else None),
         provider_name=med.provider_name,
         notes=med.notes,
+        supply_ends_on=supply_ends_on(med),
+        days_remaining=days_remaining(med),
         created_at=med.created_at,
     )

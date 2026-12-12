@@ -11,10 +11,11 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
+from app.services.refill import needs_refill, supply_ends_on
 from app.models import (
     Medication,
     RefreshToken,
@@ -134,8 +135,8 @@ async def _recent_titles(db, household_id, days: int = 8) -> set[str]:
 
 
 async def check_refill_alerts() -> int:
-    """Active medications whose end_date falls within REFILL_ALERT_DAYS
-    (default 5) get a refill notification, once per medicine per window.
+    """Active medications whose supply ends (end_date, else start_date +
+    duration_days) within REFILL_ALERT_DAYS (default 5) get a refill notification, once per medicine per window.
 
     Idempotent via decrypted-title dedupe against the household's recent
     notifications, so a daily cadence (or a double run) never duplicates.
@@ -144,25 +145,31 @@ async def check_refill_alerts() -> int:
     from app.services.notifications import create_notification
 
     threshold_days = get_settings().REFILL_ALERT_DAYS
-    horizon = date.today() + timedelta(days=threshold_days)
+    today = date.today()
     created = 0
     async with SessionLocal() as db:
-        meds = (
+        rows = (
             await db.execute(
                 select(Medication, FamilyMember.household_id)
                 .join(FamilyMember, FamilyMember.id == Medication.member_id)
                 .where(
                     Medication.status == "active",
-                    Medication.end_date.isnot(None),
-                    Medication.end_date <= horizon,
+                    or_(
+                        Medication.end_date.isnot(None),
+                        and_(
+                            Medication.start_date.isnot(None),
+                            Medication.duration_days.isnot(None),
+                        ),
+                    ),
                 )
             )
         ).all()
-        if not meds:
+        due = [(m, h) for m, h in rows if needs_refill(m, threshold_days, today)]
+        if not due:
             return 0
 
         titles_by_household: dict = {}
-        for med, household_id in meds:
+        for med, household_id in due:
             titles = titles_by_household.get(household_id)
             if titles is None:
                 titles = await _recent_titles(db, household_id)
@@ -171,7 +178,7 @@ async def check_refill_alerts() -> int:
             if title.lower() in titles:
                 continue
             titles.add(title.lower())
-            end = med.end_date
+            end = supply_ends_on(med)
             body = (
                 f"{med.medicine} ends {end.isoformat()} — order a refill or review the course."
                 if end is not None

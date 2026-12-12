@@ -13,6 +13,8 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
+from app.services.refill import days_remaining, needs_refill, supply_ends_on
 from app.models import (
     Allergy,
     ConditionEpisode,
@@ -298,7 +300,11 @@ class DashboardService:
 
         # --- Medication summary ---
         active_meds = [m for m in meds if m.status == "active"]
-        refill_window = today + timedelta(days=5)
+        refill_days = get_settings().REFILL_ALERT_DAYS
+        due_meds = sorted(
+            (m for m in active_meds if needs_refill(m, refill_days, today)),
+            key=lambda m: days_remaining(m, today) or 0,
+        )
         refill_reminders = [
             {
                 "member_id": str(m.member_id),
@@ -306,9 +312,10 @@ class DashboardService:
                 "medicine": m.medicine,
                 "dosage": m.dosage,
                 "end_date": m.end_date.isoformat() if m.end_date else None,
+                "supply_ends_on": (ends.isoformat() if (ends := supply_ends_on(m)) else None),
+                "days_remaining": days_remaining(m, today),
             }
-            for m in active_meds
-            if m.end_date is not None and m.end_date <= refill_window
+            for m in due_meds
         ][:5]
 
         # --- Scalars / household chrome ---
