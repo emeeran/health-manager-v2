@@ -1,10 +1,14 @@
 import { AlertTriangle, CheckCircle2, Database, Loader2 } from "lucide-react";
+import { useState } from "react";
 import useSWR from "swr";
 import { BackupSection } from "./backup-section";
 import { getMe } from "../../lib/api/auth";
-import { getDatabaseIntegrity } from "../../lib/api/database";
+import { getDatabaseIntegrity, repairOrphans } from "../../lib/api/database";
 import type { User } from "../../lib/types/auth";
-import type { DatabaseIntegrity } from "../../lib/types/database";
+import type {
+  DatabaseIntegrity,
+  OrphanRepairResult,
+} from "../../lib/types/database";
 import { useI18n } from "../../lib/i18n";
 
 /**
@@ -24,18 +28,44 @@ export function DataSection() {
         <Database className="size-4 text-primary" aria-hidden />
         {t.settings.data.heading}
       </h2>
-      <IntegrityCard />
+      <IntegrityCard isAdmin={user?.role === "admin"} />
       {user?.role === "admin" && <BackupSection />}
     </section>
   );
 }
 
-function IntegrityCard() {
+function IntegrityCard({ isAdmin }: { isAdmin: boolean }) {
   const { t } = useI18n();
-  const { data, error, isLoading } = useSWR<DatabaseIntegrity>(
+  const { data, error, isLoading, mutate } = useSWR<DatabaseIntegrity>(
     "/database/integrity",
     getDatabaseIntegrity,
   );
+  const [repairing, setRepairing] = useState(false);
+  const [repairError, setRepairError] = useState<string | null>(null);
+  const [repairResult, setRepairResult] = useState<OrphanRepairResult | null>(
+    null,
+  );
+
+  async function handleRepair() {
+    if (
+      !window.confirm(
+        "Permanently delete orphaned rows and files left behind by earlier deletions? Consider taking a backup first. Records of existing members are not touched.",
+      )
+    )
+      return;
+    setRepairing(true);
+    setRepairError(null);
+    try {
+      setRepairResult(await repairOrphans());
+      await mutate();
+    } catch (err) {
+      setRepairError(
+        err instanceof Error ? err.message : "Could not repair orphaned data.",
+      );
+    } finally {
+      setRepairing(false);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -130,7 +160,7 @@ function IntegrityCard() {
                 >
                   <td className="py-1.5 pr-3 font-mono">{orphan.table}</td>
                   <td className="py-1.5 pr-3 font-mono text-muted-foreground">
-                    {orphan.column} → {orphan.target}
+                    {orphan.column} → {orphan.references}
                   </td>
                   <td className="py-1.5 text-right tabular-nums">
                     {orphan.count}
@@ -143,6 +173,37 @@ function IntegrityCard() {
       {data.orphan_count === 0 && (
         <p className="text-xs text-muted-foreground">
           {t.settings.data.noOrphans}
+        </p>
+      )}
+
+      {isAdmin && data.orphan_count > 0 && (
+        <button
+          type="button"
+          onClick={handleRepair}
+          disabled={repairing}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-60"
+        >
+          {repairing && (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          )}
+          Repair orphaned data
+        </button>
+      )}
+      {repairError && (
+        <p
+          role="alert"
+          className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-xs text-danger"
+        >
+          {repairError}
+        </p>
+      )}
+      {repairResult && (
+        <p
+          role="status"
+          className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs text-primary"
+        >
+          Repair finished: {repairResult.total} row(s) fixed,{" "}
+          {repairResult.files_removed} file(s) removed.
         </p>
       )}
 

@@ -1,6 +1,6 @@
 """Database integrity card (Phase 10, ported from v1's db_maintenance).
 
-Read-only scan that answers three questions for the Data tab:
+Scan that answers three questions for the Data tab:
 
 1. **Structural integrity** — SQLite's ``PRAGMA integrity_check`` run
    through the request's own async connection (aiosqlite supports PRAGMA
@@ -12,8 +12,10 @@ Read-only scan that answers three questions for the Data tab:
    checked for existence under STORAGE_PATH (content-addressable store,
    so file_path may be shared by several rows).
 
-Everything runs on the caller's session — no second connection, no
-writes, safe for any authenticated user.
+The scan runs on the caller's session — no second connection, no writes,
+safe for any authenticated user. ``repair_orphans`` (instance admin only)
+drives its deletes/updates from the same two tables above so the two cannot
+drift.
 """
 
 import logging
@@ -35,8 +37,9 @@ _MEMBER_FK_TABLES = (
     "medications",
     "allergies",
     "condition_episodes",
-    "insurance_policies",
     "reminders",
+    "appointments",
+    "provider_assignments",
 )
 
 # (table, column, target table) pairs with an explicit FK target.
@@ -47,7 +50,19 @@ _FK_CHECKS = (
     ("vital_measurements", "record_id", "health_records"),
     ("medications", "condition_id", "condition_episodes"),
     ("health_records", "condition_id", "condition_episodes"),
+    ("health_records", "provider_id", "providers"),
+    ("appointments", "provider_id", "providers"),
+    ("appointments", "record_id", "health_records"),
+    ("provider_assignments", "provider_id", "providers"),
 )
+
+# Dangling references repaired by deleting the row (it is meaningless without
+# its parent). Every other dangling reference in _FK_CHECKS is nullable and is
+# repaired by setting it to NULL.
+_DELETE_WHEN_DANGLING = {
+    ("attachments", "record_id"),
+    ("provider_assignments", "provider_id"),
+}
 
 ATTACHMENT_SAMPLE_LIMIT = 25
 
@@ -140,3 +155,66 @@ async def check_integrity(db: AsyncSession) -> dict:
         "duration_ms": int((time.perf_counter() - started) * 1000),
         "notes": notes,
     }
+
+
+def _dangling(table: str, column: str, target: str) -> str:
+    """WHERE fragment: ``table.column`` is set but its parent row is gone."""
+    c, g = _quote(column), _quote(target)
+    return f"{c} IS NOT NULL AND {c} NOT IN (SELECT id FROM {g})"
+
+
+async def repair_orphans(db: AsyncSession) -> tuple[dict, list[tuple[str, str]]]:
+    """Remove orphaned rows found by ``check_integrity``. Does not commit.
+
+    Only rows whose parent is *missing* are touched, so live members' data is
+    never affected. Returns ``(report, files)``; ``files`` are the
+    ``(content_hash, file_path)`` of deleted attachments, for the caller to
+    pass to ``gc_unreferenced_files`` after committing.
+    """
+    existing = set(Base.metadata.tables)
+    deleted: dict[str, int] = {}
+    nulled: dict[str, int] = {}
+
+    # Attachment files to GC: those whose record is gone, or whose record is
+    # about to be deleted because its member is gone.
+    files: list[tuple[str, str]] = []
+    if {"attachments", "health_records", "family_members"} <= existing:
+        rows = await db.execute(
+            text(
+                "SELECT content_hash, file_path FROM attachments WHERE "
+                + _dangling("attachments", "record_id", "health_records")
+                + " OR record_id IN (SELECT id FROM health_records WHERE "
+                + _dangling("health_records", "member_id", "family_members")
+                + ")"
+            )
+        )
+        files = [(r[0], r[1]) for r in rows]
+
+    # 1. Rows owned by a member that no longer exists.
+    for table in _MEMBER_FK_TABLES:
+        if table not in existing:
+            continue
+        result = await db.execute(
+            text(
+                f"DELETE FROM {_quote(table)} WHERE "
+                + _dangling(table, "member_id", "family_members")
+            )
+        )
+        deleted[table] = result.rowcount  # type: ignore[attr-defined]
+
+    # 2. Rows pointing at a missing parent (runs after step 1 so references
+    #    to just-deleted health records are caught too).
+    for table, column, target in _FK_CHECKS:
+        if table not in existing or target not in existing:
+            continue
+        where = _dangling(table, column, target)
+        if (table, column) in _DELETE_WHEN_DANGLING:
+            result = await db.execute(text(f"DELETE FROM {_quote(table)} WHERE {where}"))
+            deleted[table] = deleted.get(table, 0) + result.rowcount  # type: ignore[attr-defined]
+        else:
+            result = await db.execute(
+                text(f"UPDATE {_quote(table)} SET {_quote(column)} = NULL WHERE {where}")
+            )
+            nulled[f"{table}.{column}"] = result.rowcount  # type: ignore[attr-defined]
+
+    return {"deleted": deleted, "nulled": nulled}, files

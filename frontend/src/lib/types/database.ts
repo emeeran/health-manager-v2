@@ -3,7 +3,7 @@
 export interface OrphanCount {
   table: string;
   column: string;
-  target: string;
+  references: string;
   count: number;
 }
 
@@ -23,4 +23,12 @@ export interface DatabaseIntegrity {
   attachment_check: AttachmentCheck;
   duration_ms: number;
   notes: string[];
+}
+
+/** Shape of POST /api/v1/database/repair-orphans. */
+export interface OrphanRepairResult {
+  deleted: Record<string, number>;
+  nulled: Record<string, number>;
+  files_removed: number;
+  total: number;
 }
