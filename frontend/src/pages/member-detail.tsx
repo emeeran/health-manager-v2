@@ -177,6 +177,11 @@ export default function MemberDetail() {
                 icon: <Phone className="size-4" aria-hidden />,
                 onSelect: () => navigate(`/members/${memberId}/emergency`),
               },
+              {
+                label: "Visit summary",
+                icon: <FileText className="size-4" aria-hidden />,
+                onSelect: () => navigate(`/members/${memberId}/visit-summary`),
+              },
             ]}
           />
           <button

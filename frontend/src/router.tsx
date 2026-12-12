@@ -12,6 +12,7 @@ const Providers = lazy(() => import("./pages/providers"));
 const RecordDetail = lazy(() => import("./pages/record-detail"));
 const Medicines = lazy(() => import("./pages/medicines"));
 const MedicineSchedule = lazy(() => import("./pages/medicine-schedule"));
+const VisitSummary = lazy(() => import("./pages/visit-summary"));
 const Login = lazy(() => import("./pages/login"));
 const Register = lazy(() => import("./pages/register"));
 const Settings = lazy(() => import("./pages/settings"));
@@ -54,6 +55,10 @@ export const router = createBrowserRouter([
   {
     path: "/members/:memberId/medicine-schedule",
     element: page(MedicineSchedule),
+  },
+  {
+    path: "/members/:memberId/visit-summary",
+    element: page(VisitSummary),
   },
   { path: "/login", element: page(Login) },
   { path: "/register", element: page(Register) },
