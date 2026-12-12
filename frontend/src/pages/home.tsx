@@ -8,6 +8,7 @@ import {
 } from "../components/home/dashboard-cards";
 import { ActivityFeed } from "../components/home/activity-feed";
 import { RefillReminders } from "../components/home/refill-reminders";
+import { TodayCard } from "../components/home/today-card";
 import { UpcomingAppointments } from "../components/home/upcoming-appointments";
 import { getDashboardSummary } from "../lib/api/dashboard";
 import { listMembers } from "../lib/api/members";
@@ -76,6 +77,8 @@ export default function Home() {
             ` · ${summary.record_activity.total_last_30_days} records in last 30 days`}
         </p>
       </header>
+
+      <TodayCard />
 
       <QuickActions firstMemberId={firstMemberId} />
 

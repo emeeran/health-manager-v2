@@ -70,17 +70,27 @@ describe("smoke", () => {
     vi.stubGlobal(
       "fetch",
       makeFetchMock((url) =>
-        url.endsWith("/dashboard")
+        url.endsWith("/dashboard/today")
           ? {
               status: 200,
               body: {
-                household_name: "Test family",
-                alerts: [],
-                scores: [],
-                members: [],
+                date: "2026-12-12",
+                doses: [],
+                appointments: [],
+                reminders: [],
               },
             }
-          : { status: 200, body: [] },
+          : url.endsWith("/dashboard")
+            ? {
+                status: 200,
+                body: {
+                  household_name: "Test family",
+                  alerts: [],
+                  scores: [],
+                  members: [],
+                },
+              }
+            : { status: 200, body: [] },
       ),
     );
 
@@ -92,6 +102,7 @@ describe("smoke", () => {
     expect(
       screen.getByRole("group", { name: "Quick actions" }),
     ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing due today")).toBeInTheDocument();
   });
 });
 

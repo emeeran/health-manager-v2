@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, get_household_id, get_scoped_member
 from app.models import Appointment, FamilyMember, HealthRecord, Provider, User
 from app.schemas.appointment import AppointmentCreate, AppointmentResponse, AppointmentUpdate
+from app.services.today import scheduled_appointments_query
 
 router = APIRouter(prefix="/members/{member_id}/appointments", tags=["appointments"])
 upcoming_router = APIRouter(prefix="/appointments", tags=["appointments"])
@@ -174,14 +175,7 @@ async def upcoming_appointments(
     now = datetime.now(UTC).replace(tzinfo=None)
     rows = list(
         await db.scalars(
-            select(Appointment)
-            .where(
-                Appointment.member_id.in_(members),
-                Appointment.status == "scheduled",
-                Appointment.scheduled_at >= now,
-            )
-            .order_by(Appointment.scheduled_at)
-            .limit(limit)
+            scheduled_appointments_query(list(members), now).limit(limit)
         )
     )
     return await _responses(rows, db, members)
