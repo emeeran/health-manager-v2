@@ -6,7 +6,6 @@ from app.models.condition import ConditionEpisode, ConditionStatus
 from app.models.household import Household
 from app.models.household_member import HouseholdMember, HouseholdRole
 from app.models.notification import Notification
-from app.models.search_mirror import SearchMirror
 from app.models.provider import Provider
 from app.models.provider_assignment import ProviderAssignment
 from app.models.lab_result import LabFlag, LabResult
@@ -32,7 +31,6 @@ __all__ = [
     "GlucoseContext",
     "HealthRecord",
     "Household",
-    "SearchMirror",
     "Provider",
     "ProviderAssignment",
     "LabFlag",

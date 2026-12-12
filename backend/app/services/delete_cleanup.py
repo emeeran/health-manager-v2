@@ -9,7 +9,7 @@ member, as health data the user believes is gone).
 import logging
 import uuid
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage, thumbnails
@@ -23,10 +23,8 @@ from app.models import (
     Medication,
     ProviderAssignment,
     Reminder,
-    SearchMirror,
     VitalMeasurement,
 )
-from app.services.search_index_service import FTS_TABLE
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +38,6 @@ _MEMBER_OWNED = (
     Appointment,
     Reminder,
     ProviderAssignment,
-    SearchMirror,
 )
 
 
@@ -65,14 +62,6 @@ async def purge_member_data(db: AsyncSession, member_id: uuid.UUID) -> list[tupl
     for model in _MEMBER_OWNED:
         await db.execute(delete(model).where(model.member_id == member_id))
     await db.execute(delete(HealthRecord).where(HealthRecord.member_id == member_id))
-    # The FTS5 table is created lazily, so it may not exist yet.
-    exists = await db.execute(
-        text("SELECT 1 FROM sqlite_master WHERE type='table' AND name=:n"), {"n": FTS_TABLE}
-    )
-    if exists.first():
-        await db.execute(
-            text(f"DELETE FROM {FTS_TABLE} WHERE member_id = :m"), {"m": str(member_id)}
-        )
     return removed_files
 
 

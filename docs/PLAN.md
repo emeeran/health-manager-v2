@@ -30,13 +30,14 @@ ends until superseded.
 
 Kept: members, records/visits + attachments, providers, conditions,
 allergies, medications + dosing/adherence, labs, vitals, reminders (as
-in-app notifications), notifications, dashboard, search, backup/restore
+in-app notifications), notifications, dashboard, backup/restore
 (instance admin = first registered account), scheduler. Added:
 appointments (`/members/{id}/appointments`, `/appointments/upcoming`,
 day-before notification job); lab trends
 (`/members/{id}/labs/trends`, grouping in `services/lab_trends.py`) and the
 condition page (`/members/{id}/conditions/{cid}/overview`,
 `condition_episodes.tracked_labs`). Removed: AI (extraction, chat, RAG, reports, audit, crawlers),
+cross-member search (plaintext `search_mirror` + FTS5 index; migration `fe5f6a7b8c9d`),
 2FA, share links, web push, Redis rate limiting, security audit log,
 household invitations/roles, insurance, growth, immunizations/vaccinations,
 preventive care, symptoms, voice memos, FHIR/Apple Health import, Jan

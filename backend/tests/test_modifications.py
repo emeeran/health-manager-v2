@@ -8,7 +8,7 @@ unpatched call can never reach a real provider.
 
 import pytest_asyncio
 
-from tests.test_search_dashboard import _create_member
+from tests.test_dashboard import _create_member
 
 
 @pytest_asyncio.fixture

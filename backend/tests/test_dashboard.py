@@ -1,16 +1,8 @@
-"""Cross-member search (FTS5 mirror) + household dashboard.
-
-Importing SearchMirror at module scope registers the model on Base
-metadata before conftest's create_all runs (the orchestrator owns
-app/models/__init__.py and app/main.py wiring, so the tests mount the
-routers themselves, idempotently).
-"""
+"""Household dashboard."""
 
 from datetime import date, timedelta
 
 import pytest_asyncio
-
-from app.models.search_mirror import SearchMirror  # noqa: F401
 
 
 def _ensure_router(app, router, prefix: str = "/api/v1") -> None:
@@ -22,9 +14,8 @@ def _ensure_router(app, router, prefix: str = "/api/v1") -> None:
 
 def _mount(client):
     from app.main import app
-    from app.routers import dashboard, search
+    from app.routers import dashboard
 
-    _ensure_router(app, search.router)
     _ensure_router(app, dashboard.router)
     return client
 
@@ -56,102 +47,7 @@ async def _create_record(client, member_id: str, **fields) -> dict:
     return resp.json()
 
 
-async def _reindex(client) -> int:
-    resp = await client.post("/api/v1/search/reindex")
-    assert resp.status_code == 200, resp.text
-    return resp.json()["indexed"]
-
-
-async def _search(client, q: str, **params) -> list[dict]:
-    resp = await client.get("/api/v1/search", params={"q": q, **params})
-    assert resp.status_code == 200, resp.text
-    return resp.json()
-
-
 # ── search ────────────────────────────────────────────────────────────
-
-
-async def test_search_requires_auth(bare_api):
-    resp = await bare_api.get("/api/v1/search", params={"q": "diabetes"})
-    assert resp.status_code == 401
-
-
-async def test_reindex_and_cross_member_hits(api):
-    asha = await _create_member(api, "Asha")
-    rahul = await _create_member(api, "Rahul")
-
-    await _create_record(
-        api, asha["id"], diagnosis="Type 2 Diabetes follow-up", summary="A1c stable"
-    )
-    resp = await api.post(
-        f"/api/v1/members/{rahul['id']}/medications",
-        json={"medicine": "Metformin", "dosage": "500 mg"},
-    )
-    assert resp.status_code == 201, resp.text
-    resp = await api.post(
-        f"/api/v1/members/{asha['id']}/labs",
-        json={"test_name": "HbA1c", "result": "6.8", "units": "%", "flag": "high"},
-    )
-    assert resp.status_code == 201, resp.text
-
-    indexed = await _reindex(api)
-    assert indexed == 3
-
-    hits = await _search(api, "diabetes")
-    assert len(hits) == 1
-    hit = hits[0]
-    assert hit["row_type"] == "record"
-    assert hit["member_name"] == "Asha"
-    assert hit["member_id"] == asha["id"]
-    assert "Diabetes" in hit["snippet"]
-    assert hit["score"] > 0
-
-    hits = await _search(api, "metformin")
-    assert [h["row_type"] for h in hits] == ["medication"]
-    assert hits[0]["member_name"] == "Rahul"
-
-    hits = await _search(api, "hba1c")
-    assert [h["row_type"] for h in hits] == ["lab"]
-
-    # member_id filter scopes results to one member.
-    hits = await _search(api, "metformin", member_id=asha["id"])
-    assert hits == []
-
-    # Another member's vitals + symptom + condition + allergy also surface.
-    resp = await api.post(
-        f"/api/v1/members/{rahul['id']}/vitals",
-        json={
-            "vital_type": "blood_pressure",
-            "value_num": 150,
-            "value_secondary": 95,
-            "measured_at": "2026-05-02T08:00:00",
-        },
-    )
-    assert resp.status_code == 201, resp.text
-    await _reindex(api)
-    hits = await _search(api, "blood_pressure 150")
-    assert hits and hits[0]["row_type"] == "vital"
-
-    # FTS syntax in the query is defused, not interpreted.
-    hits = await _search(api, "diabetes OR (metformin*) AND NOT a")
-    assert hits == []
-
-
-async def test_reindex_refreshes_stale_mirror(api):
-    asha = await _create_member(api, "Asha")
-    record = await _create_record(api, asha["id"], diagnosis="Migraine")
-    await _reindex(api)
-    assert await _search(api, "migraine")
-
-    resp = await api.delete(f"/api/v1/members/{asha['id']}/records/{record['id']}")
-    assert resp.status_code in (200, 204), resp.text
-    # No per-write hook in this slice: stale until reindex (documented).
-    assert await _search(api, "migraine")
-    await _reindex(api)
-    assert await _search(api, "migraine") == []
-
-
-# ── dashboard ─────────────────────────────────────────────────────────
 
 
 async def test_dashboard_requires_auth(bare_api):

@@ -31,7 +31,6 @@ from app.routers import (
     notifications,
     providers,
     records,
-    search,
     reference_ranges,
     reminders,
     vitals,
@@ -102,7 +101,6 @@ def create_app() -> FastAPI:
     app.include_router(conditions.router, prefix="/api/v1")
     app.include_router(allergies.router, prefix="/api/v1")
     app.include_router(allergies.conflicts_router, prefix="/api/v1")
-    app.include_router(search.router, prefix="/api/v1")
     app.include_router(dashboard.router, prefix="/api/v1")
     app.include_router(database.router, prefix="/api/v1")
     app.include_router(medications.router, prefix="/api/v1")
