@@ -13,7 +13,12 @@ import { errorMessage, formatDate, formatDateTime } from "../lib/utils";
 
 /** Whole years between an ISO birth date and now; null if unparseable. */
 function ageFrom(birthDate: string): number | null {
-  const born = new Date(birthDate);
+  // Parse YYYY-MM-DD as local midnight; `new Date("YYYY-MM-DD")` is UTC and
+  // lands on the previous day west of Greenwich.
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(birthDate);
+  const born = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(birthDate);
   if (Number.isNaN(born.getTime())) return null;
   const now = new Date();
   let age = now.getFullYear() - born.getFullYear();
