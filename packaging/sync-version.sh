@@ -6,8 +6,13 @@
 #   desktop/Cargo.toml        [package] version  (desktop shell crate)
 #   desktop/tauri.conf.json   "version"          (Tauri bundle / updater version)
 #
+# …plus the project's own entry in frontend/package-lock.json,
+# backend/uv.lock and desktop/Cargo.lock.
+#
 # Usage: packaging/sync-version.sh [--dry-run]
-#   --dry-run  print what would change without writing anything
+#   --dry-run  print what would change without writing anything; exits 1
+#              when something is out of sync (CI uses this as the check)
+# Works from any working directory.
 set -euo pipefail
 
 DRY=0
@@ -72,67 +77,56 @@ print(f"  updated: desktop/tauri.conf.json")
 PY
 fi
 
-if [ "$DRY" = 0 ]; then
-    # Keep package-lock.json in sync with the new package.json version.
-    # Patched in place (never via npm — `--package-lock-only` resolves every
-    # platform variant incl. tailwindcss-oxide-wasm32-wasi, which npm
-    # refuses to fetch and would fail the whole build).
-    python3 - "$VERSION" <<'PYEOF'
-import json, sys
-version = sys.argv[1]
-path = "frontend/package-lock.json"
-with open(path) as f:
-    lock = json.load(f)
+echo "── lockfiles ──"
+# Patched in place, never via the package managers: `npm --package-lock-only`
+# resolves every platform variant (incl. tailwindcss-oxide-wasm32-wasi, which
+# npm refuses to fetch), and a stale uv.lock / Cargo.lock gets rewritten
+# mid-build, leaving the tree dirty for the .deb build's clean-tree check.
+if ! python3 - "$VERSION" "$ROOT" "$DRY" <<'PYEOF'
+import json, re, sys
+from pathlib import Path
+
+version, root, dry = sys.argv[1], Path(sys.argv[2]), sys.argv[3] == "1"
+pending = False
+
+def report(rel: str, old: str, new: str) -> None:
+    global pending
+    if old == new:
+        print(f"  ok (already {version}): {rel}")
+        return
+    pending = True
+    if dry:
+        print(f"  would update: {rel}")
+    else:
+        (root / rel).write_text(new)
+        print(f"  updated: {rel}")
+
+rel = "frontend/package-lock.json"
+old = (root / rel).read_text()
+lock = json.loads(old)
 lock["version"] = version
 lock["packages"][""]["version"] = version
-with open(path, "w") as f:
-    json.dump(lock, f, indent=2)
-    f.write("\n")
+report(rel, old, json.dumps(lock, indent=2) + "\n")
+
+# The project's own entry: the version line right after its name.
+for rel, name in (("backend/uv.lock", "health-manager-v2"),
+                  ("desktop/Cargo.lock", "health-manager-desktop")):
+    old = (root / rel).read_text()
+    new = re.sub(rf'(name = "{name}"\nversion = ")[^"]+(")',
+                 rf"\g<1>{version}\g<2>", old, count=1)
+    report(rel, old, new)
+
+sys.exit(1 if dry and pending else 0)
 PYEOF
-    # backend/uv.lock carries the project's own version; any `uv` run after
-    # a pyproject bump rewrites it — patch it here so trees stay clean for
-    # the .deb builds (they refuse dirty trees).
-    sed -i 's/^version = ".*"  # health-manager-v2$/version = "'"$VERSION"'"  # health-manager-v2/' \
-        backend/uv.lock 2>/dev/null || true
-    python3 - "$VERSION" <<'PYEOF'
-import re, sys
-version = sys.argv[1]
-path = "backend/uv.lock"
-with open(path) as f:
-    text = f.read()
-# The project's own entry: the version line right after name = "health-manager-v2".
-text = re.sub(
-    r'(name = "health-manager-v2"\nversion = ")[^"]+(")',
-    r"\g<1>" + version + r"\g<2>",
-    text,
-    count=1,
-)
-with open(path, "w") as f:
-    f.write(text)
-PYEOF
-    # desktop/Cargo.lock carries the desktop shell crate's own version; a
-    # stale one makes `cargo tauri build` rewrite it mid-build and leave the
-    # tree dirty for the NEXT deb build's dirty-tree check.
-    python3 - "$VERSION" <<'PYEOF'
-import re, sys
-version = sys.argv[1]
-path = "desktop/Cargo.lock"
-with open(path) as f:
-    text = f.read()
-text = re.sub(
-    r'(name = "health-manager-desktop"\nversion = ")[^"]+(")',
-    r"\g<1>" + version + r"\g<2>",
-    text,
-    count=1,
-)
-with open(path, "w") as f:
-    f.write(text)
-PYEOF
+then
+    changed=1
+fi
+
+if [ "$DRY" = 0 ]; then
     echo "✔ Version synced to $VERSION"
+elif [ "$changed" = 0 ]; then
+    echo "✔ Dry run: everything already at $VERSION"
 else
-    if [ "$changed" = 0 ]; then
-        echo "✔ Dry run: everything already at $VERSION"
-    else
-        echo "• Dry run: changes pending (re-run without --dry-run to apply)"
-    fi
+    echo "✘ Dry run: out of sync (run packaging/sync-version.sh to apply)" >&2
+    exit 1
 fi

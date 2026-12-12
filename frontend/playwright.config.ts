@@ -4,25 +4,31 @@ import { defineConfig } from "@playwright/test";
 // (the default 8000 is commonly taken by another project's backend).
 const FRONT_PORT = process.env.E2E_FRONT_PORT ?? "3000";
 const BACK_PORT = process.env.E2E_BACK_PORT ?? "8000";
+const CI = !!process.env.CI;
 
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
   timeout: 30_000,
   fullyParallel: true,
-  retries: 0,
+  // CI: one retry to separate flakes from failures (traces kept for both),
+  // a stray test.only fails the run, and an HTML report is uploaded.
+  retries: CI ? 1 : 0,
+  forbidOnly: CI,
+  reporter: CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${FRONT_PORT}`,
     // The app's service worker claims pages on first visit and the app then
     // reloads itself — a mid-test reload breaks otherwise-stable flows.
     serviceWorkers: "block",
+    trace: "retain-on-failure",
   },
   webServer: [
     {
       command: `npx vite --port ${FRONT_PORT} --strictPort`,
       port: Number(FRONT_PORT),
       env: { API_URL: `http://localhost:${BACK_PORT}` },
-      reuseExistingServer: true,
+      reuseExistingServer: !CI,
     },
     {
       // Run from an isolated working dir: the app resolves data/ (backups,
@@ -50,7 +56,7 @@ export default defineConfig({
         RATE_LIMIT_AUTH: "1000",
         RATE_LIMIT_GENERAL: "5000",
       },
-      reuseExistingServer: true,
+      reuseExistingServer: !CI,
       timeout: 60_000,
     },
   ],
