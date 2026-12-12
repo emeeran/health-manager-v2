@@ -20,9 +20,11 @@ def test_end_date_wins_over_duration():
 
 
 def test_start_plus_duration():
+    # Inclusive: day 1 is start_date, so a 30-day course ends on start + 29.
     med = _med(start_date=TODAY - timedelta(days=28), duration_days=30)
-    assert supply_ends_on(med) == TODAY + timedelta(days=2)
-    assert days_remaining(med, TODAY) == 2
+    assert supply_ends_on(med) == TODAY + timedelta(days=1)
+    assert supply_ends_on(_med(start_date=TODAY, duration_days=1)) == TODAY
+    assert days_remaining(med, TODAY) == 1
 
 
 def test_open_ended_has_no_refill_date():
@@ -62,8 +64,8 @@ async def test_api_exposes_supply_fields(auth_client):
     member = await _member(auth_client)
     start = date.today() - timedelta(days=8)
     med = await _add(auth_client, member, start_date=start.isoformat(), duration_days=10)
-    assert med["supply_ends_on"] == (start + timedelta(days=10)).isoformat()
-    assert med["days_remaining"] == 2
+    assert med["supply_ends_on"] == (start + timedelta(days=9)).isoformat()
+    assert med["days_remaining"] == 1  # 10-day course, day 9 today → 1 day left
 
     open_ended = await _add(auth_client, member, medicine="Vitamin D")
     assert open_ended["supply_ends_on"] is None
@@ -107,5 +109,5 @@ async def test_dashboard_refill_reminders(auth_client):
     reminders = resp.json()["medication_summary"]["refill_reminders"]
     assert [(r["medicine"], r["days_remaining"]) for r in reminders] == [
         ("Late", -3),
-        ("Amoxicillin", 2),
+        ("Amoxicillin", 1),
     ]

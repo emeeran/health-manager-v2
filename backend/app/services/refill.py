@@ -15,11 +15,13 @@ class _HasSupply(Protocol):
 
 
 def supply_ends_on(med: _HasSupply) -> date | None:
-    """Explicit end_date, else start_date + duration_days; None when open-ended."""
+    """Last day covered: explicit end_date, else the last day of a course
+    of duration_days starting on start_date (inclusive — a 5-day course
+    from Monday ends Friday). None when open-ended."""
     if med.end_date is not None:
         return med.end_date
     if med.start_date is not None and med.duration_days:
-        return med.start_date + timedelta(days=med.duration_days)
+        return med.start_date + timedelta(days=med.duration_days - 1)
     return None
 
 

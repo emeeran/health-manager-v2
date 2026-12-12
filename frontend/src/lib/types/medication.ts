@@ -189,19 +189,25 @@ export function refillLabel(daysRemaining: number): string {
   return `Ran out ${plural(-daysRemaining)} ago`;
 }
 
-/** New end_date after a refill: one more course counted from the later of
- * the current supply end and today (ISO dates, local calendar). */
+/** New end_date (last covered day, inclusive) after a refill. Supply still
+ * covers today → one more course after its last day; already ran out → a
+ * new course starting today. ISO dates, local calendar. */
 export function extendedSupplyEnd(
   med: Pick<Medication, "supply_ends_on" | "duration_days">,
   today: Date = new Date(),
 ): string {
+  const days = med.duration_days ?? 30;
   const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let extra = days - 1; // new course: today is day 1
   if (med.supply_ends_on) {
     const [y, m, d] = med.supply_ends_on.split("-").map(Number);
     const ends = new Date(y, m - 1, d);
-    if (ends > base) base.setTime(ends.getTime());
+    if (ends >= base) {
+      base.setTime(ends.getTime());
+      extra = days; // continues after the current last day
+    }
   }
-  base.setDate(base.getDate() + (med.duration_days ?? 30));
+  base.setDate(base.getDate() + extra);
   const mm = String(base.getMonth() + 1).padStart(2, "0");
   const dd = String(base.getDate()).padStart(2, "0");
   return `${base.getFullYear()}-${mm}-${dd}`;

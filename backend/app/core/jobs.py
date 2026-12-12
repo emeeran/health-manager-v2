@@ -135,8 +135,9 @@ async def _recent_titles(db, household_id, days: int = 8) -> set[str]:
 
 
 async def check_refill_alerts() -> int:
-    """Active medications whose supply ends (end_date, else start_date +
-    duration_days) within REFILL_ALERT_DAYS (default 5) get a refill notification, once per medicine per window.
+    """Active medications whose supply ends (services.refill.supply_ends_on)
+    within REFILL_ALERT_DAYS (default 5) get a refill notification, once per
+    medicine per window.
 
     Idempotent via decrypted-title dedupe against the household's recent
     notifications, so a daily cadence (or a double run) never duplicates.

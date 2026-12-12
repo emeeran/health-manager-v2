@@ -34,10 +34,19 @@ describe("RefillBadge", () => {
 
 describe("extendedSupplyEnd", () => {
   const today = new Date(2026, 5, 10);
-  it("counts from today when supply already ran out", () => {
+  it("starts a new course today when supply already ran out", () => {
+    // Today is day 1 of 10 → last covered day is the 19th.
     expect(
       extendedSupplyEnd(
         { supply_ends_on: "2026-06-01", duration_days: 10 },
+        today,
+      ),
+    ).toBe("2026-06-19");
+  });
+  it("continues after supply that still covers today", () => {
+    expect(
+      extendedSupplyEnd(
+        { supply_ends_on: "2026-06-10", duration_days: 10 },
         today,
       ),
     ).toBe("2026-06-20");
