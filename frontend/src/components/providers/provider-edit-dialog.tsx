@@ -1,9 +1,9 @@
 import { Loader2, Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { updateProvider } from "../../lib/api/providers";
-import { useEscClose } from "../../hooks/use-esc-close";
 import type { Provider } from "../../lib/types/provider";
 import { INPUT_CLASS, errorMessage } from "../../lib/utils";
+import { Modal } from "../shared/modal";
 
 /** Edit dialog for a directory provider: prefilled, PATCH on save.
  * Mirrors the member edit dialog's styling. */
@@ -23,9 +23,6 @@ export function ProviderEditDialog({
   const [notes, setNotes] = useState(provider.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  // Escape closes the dialog (routed through the global overlay stack).
-  useEscClose(true, onClose);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,14 +44,14 @@ export function ProviderEditDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
-      onClick={onClose}
-      data-testid="provider-edit-dialog"
+    <Modal
+      label={`Edit ${provider.name}`}
+      onClose={onClose}
+      testId="provider-edit-dialog"
+      className="w-full max-w-lg"
     >
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
         aria-label={`Edit ${provider.name}`}
         className="w-full max-w-lg rounded-xl border border-border bg-card p-5 shadow-lg"
       >
@@ -138,6 +135,6 @@ export function ProviderEditDialog({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

@@ -12,17 +12,17 @@ test("deleting a member asks for confirmation and removes them", async ({
   const row = page.getByRole("link", { name: new RegExp(name) });
   await expect(row).toBeVisible();
 
-  // Dismissing the native confirm() keeps the member.
-  page.once("dialog", (dialog) => {
-    expect(dialog.message()).toContain(`Remove ${name}`);
-    void dialog.dismiss();
-  });
+  // Cancelling the confirm dialog keeps the member.
   await page.getByRole("button", { name: `Delete ${name}` }).click();
+  const confirm = page.getByRole("dialog", { name: `Remove ${name}?` });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
   await expect(row).toBeVisible();
 
-  // Accepting deletes the member; the list revalidates without them.
-  page.once("dialog", (dialog) => void dialog.accept());
+  // Confirming deletes the member; the list revalidates without them.
   await page.getByRole("button", { name: `Delete ${name}` }).click();
+  await confirm.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(
     0,
     { timeout: 10_000 },

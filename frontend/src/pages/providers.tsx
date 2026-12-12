@@ -16,6 +16,7 @@ import {
 import { ProviderEditDialog } from "../components/providers/provider-edit-dialog";
 import type { Provider } from "../lib/types/provider";
 import { INPUT_CLASS, errorMessage } from "../lib/utils";
+import { useConfirm } from "../components/shared/confirm-dialog";
 
 /** Household care directory: doctors and facilities members can be assigned to. */
 export default function Providers() {
@@ -27,9 +28,16 @@ export default function Providers() {
   } = useSWR("/providers", listProviders);
 
   const [editing, setEditing] = useState<Provider | null>(null);
+  const confirm = useConfirm();
 
   async function remove(provider: Provider) {
-    if (!window.confirm(`Remove ${provider.name} from the directory?`)) return;
+    const ok = await confirm({
+      title: `Remove ${provider.name}?`,
+      message:
+        "They are removed from the directory and unlinked from records and appointments.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
     await deleteProvider(provider.id);
     await mutate();
   }
@@ -60,8 +68,7 @@ export default function Providers() {
           role="alert"
           className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
         >
-          Could not load providers.{" "}
-          {errorMessage(error, "")}
+          Could not load providers. {errorMessage(error, "")}
         </p>
       )}
 

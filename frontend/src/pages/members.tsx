@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { createMember, deleteMember } from "../lib/api/members";
 import { RELATIONSHIPS, type Member } from "../lib/types/member";
 import { errorMessage } from "../lib/utils";
+import { useConfirm } from "../components/shared/confirm-dialog";
 
 function formatBirthDate(value: string | null): string {
   if (!value) return "—";
@@ -206,10 +207,17 @@ function DeleteMemberButton({
   onDeleted: () => void;
 }) {
   const [deleting, setDeleting] = useState(false);
+  const confirm = useConfirm();
   const [error, setError] = useState(false);
 
   async function handleDelete() {
-    if (!window.confirm(`Remove ${name} from your family members?`)) return;
+    const ok = await confirm({
+      title: `Remove ${name}?`,
+      message:
+        "This permanently deletes their records, attachments, medicines, labs, appointments and reminders.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
     setDeleting(true);
     setError(false);
     try {

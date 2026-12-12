@@ -12,7 +12,8 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEscClose } from "../hooks/use-esc-close";
 import {
   Link,
   useNavigate,
@@ -24,7 +25,6 @@ import { OverviewTab } from "../components/members/overview-tab";
 import { RecordsTab } from "../components/members/records-tab";
 import { SafetyTab } from "../components/members/safety-tab";
 import { ConditionsTab } from "../components/members/conditions-tab";
-import { useEscClose } from "../hooks/use-esc-close";
 import TrendsSection from "../components/vitals/trends-section";
 import LabsSection from "../components/labs/labs-section";
 import LabTrendsSection from "../components/labs/lab-trends";
@@ -34,6 +34,7 @@ import { MemberEditDialog } from "../components/members/member-edit-dialog";
 import { type HealthRecord } from "../lib/types/record";
 import type { Member } from "../lib/types/member";
 import { errorMessage } from "../lib/utils";
+import { Modal } from "../components/shared/modal";
 
 type TabId = "overview" | "records" | "trends" | "safety" | "conditions";
 
@@ -260,15 +261,14 @@ function RecordCreateModal({
   onClose: () => void;
   onCreated: (record: HealthRecord, attachedFiles?: number) => void;
 }) {
-  // Escape closes the modal (routed through the global overlay stack).
-  useEscClose(true, onClose);
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
-      role="dialog"
-      aria-modal="true"
-      aria-label="New record"
+    <Modal
+      label="New record"
+      onClose={onClose}
+      align="top"
+      // A stray click beside a half-filled wizard must not discard it.
+      closeOnBackdrop={false}
+      className="w-full max-w-2xl"
     >
       <div className="w-full max-w-2xl space-y-3">
         <div className="flex items-center justify-end">
@@ -284,7 +284,7 @@ function RecordCreateModal({
 
         <RecordWizard memberId={memberId} onCreated={onCreated} />
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -298,10 +298,43 @@ interface OverflowItem {
  * primary action + overflow. */
 function OverflowMenu({ items }: { items: OverflowItem[] }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+  useEscClose(open, close);
+
+  // Menu keyboard model: focus the first item on open, arrows/Home/End move.
+  useEffect(() => {
+    if (open)
+      menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }, [open]);
+
+  function onMenuKeyDown(event: React.KeyboardEvent) {
+    const menuItems = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [],
+    );
+    const index = menuItems.indexOf(document.activeElement as HTMLElement);
+    const move: Record<string, number> = {
+      ArrowDown: (index + 1) % menuItems.length,
+      ArrowUp: (index - 1 + menuItems.length) % menuItems.length,
+      Home: 0,
+      End: menuItems.length - 1,
+    };
+    if (event.key in move) {
+      event.preventDefault();
+      menuItems[move[event.key]]?.focus();
+    } else if (event.key === "Tab") {
+      setOpen(false);
+    }
+  }
 
   return (
     <div className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -320,8 +353,10 @@ function OverflowMenu({ items }: { items: OverflowItem[] }) {
             aria-hidden
           />
           <div
+            ref={menuRef}
             role="menu"
             aria-label="Member actions"
+            onKeyDown={onMenuKeyDown}
             className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-border bg-card py-1 shadow-lg"
           >
             {items.map((item) => (
@@ -329,6 +364,7 @@ function OverflowMenu({ items }: { items: OverflowItem[] }) {
                 key={item.label}
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 onClick={() => {
                   setOpen(false);
                   item.onSelect();

@@ -7,7 +7,6 @@ import {
   updateMedication,
 } from "../../lib/api/medications";
 import { listProviders } from "../../lib/api/providers";
-import { useEscClose } from "../../hooks/use-esc-close";
 import {
   DEFAULT_SLOT_TIMES,
   DOSE_FORMS,
@@ -26,6 +25,8 @@ import {
   type ScheduleType,
 } from "../../lib/types/medication";
 import { INPUT_CLASS, cn, errorMessage, todayIso } from "../../lib/utils";
+import { useConfirm } from "../shared/confirm-dialog";
+import { Modal } from "../shared/modal";
 
 export function MedicationManager({
   memberId,
@@ -211,13 +212,16 @@ function MedicationRow({
   onEdit: () => void;
 }) {
   const [busy, setBusy] = useState<"delete" | null>(null);
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
 
   async function remove() {
-    if (
-      !window.confirm(`Delete ${medication.medicine}? This cannot be undone.`)
-    )
-      return;
+    const ok = await confirm({
+      title: `Delete ${medication.medicine}?`,
+      message: "This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
     setBusy("delete");
     setError(null);
     try {
@@ -356,9 +360,6 @@ function EditMedicationDialog({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Escape closes the dialog (routed through the global overlay stack).
-  useEscClose(true, onClose);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     await submitForm(
       event,
@@ -386,13 +387,13 @@ function EditMedicationDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
-      onClick={onClose}
+    <Modal
+      label={`Edit ${medication.medicine}`}
+      onClose={onClose}
+      className="w-full max-w-lg"
     >
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
         aria-label={`Edit ${medication.medicine}`}
         className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-lg"
       >
@@ -483,7 +484,9 @@ function EditMedicationDialog({
           <SlotPicker
             slots={slots}
             slotTimes={slotTimes}
-            onToggle={(slot) => setSlots((current) => toggleSlot(current, slot))}
+            onToggle={(slot) =>
+              setSlots((current) => toggleSlot(current, slot))
+            }
             onSlotTimeChange={(slot, time) =>
               setSlotTimes((current) => ({ ...current, [slot]: time }))
             }
@@ -520,7 +523,7 @@ function EditMedicationDialog({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 

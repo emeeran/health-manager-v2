@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { SWRConfig, mutate } from "swr";
 import { ErrorBanner } from "./components/error-banner";
+import { ConfirmProvider } from "./components/shared/confirm-dialog";
 import {
   apiRequest,
   ApiError,
@@ -45,7 +46,9 @@ createRoot(document.getElementById("root")!).render(
         },
       }}
     >
-      <RouterProvider router={router} />
+      <ConfirmProvider>
+        <RouterProvider router={router} />
+      </ConfirmProvider>
     </SWRConfig>
     <ErrorBanner />
   </StrictMode>,

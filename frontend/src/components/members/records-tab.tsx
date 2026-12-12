@@ -18,6 +18,7 @@ import {
   type RecordType,
 } from "../../lib/types/record";
 import { errorMessage } from "../../lib/utils";
+import { useConfirm } from "../shared/confirm-dialog";
 
 interface DateGroup {
   date: string;
@@ -51,6 +52,7 @@ export function RecordsTab({
 }) {
   const [typeFilter, setTypeFilter] = useState<RecordType | "all">("all");
   const [selectMode, setSelectMode] = useState(false);
+  const confirm = useConfirm();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,11 +80,15 @@ export function RecordsTab({
 
   async function handleBulkDelete() {
     if (!records || selected.size === 0) return;
-    const message =
-      selected.size === 1
-        ? "Delete this record? Its attachments go with it."
-        : `Delete ${selected.size} records? Their attachments go with them.`;
-    if (!window.confirm(message)) return;
+    const one = selected.size === 1;
+    const ok = await confirm({
+      title: one ? "Delete this record?" : `Delete ${selected.size} records?`,
+      message: one
+        ? "Its attachments go with it."
+        : "Their attachments go with them.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
     setDeleting(true);
     setError(null);
     try {

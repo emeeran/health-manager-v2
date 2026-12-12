@@ -1,9 +1,9 @@
 import { Loader2, Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { updateMember } from "../../lib/api/members";
-import { useEscClose } from "../../hooks/use-esc-close";
 import { RELATIONSHIPS, SEXES, type Member } from "../../lib/types/member";
 import { INPUT_CLASS, errorMessage } from "../../lib/utils";
+import { Modal } from "../shared/modal";
 
 /**
  * Edit dialog for a member profile: prefilled from the current member,
@@ -36,9 +36,6 @@ export function MemberEditDialog({
   const [currentMedications, setCurrentMedications] = useState(
     member.current_medications ?? "",
   );
-
-  // Escape closes the dialog (routed through the global overlay stack).
-  useEscClose(true, onClose);
   const [medicalHistory, setMedicalHistory] = useState(
     member.medical_history ?? "",
   );
@@ -75,14 +72,14 @@ export function MemberEditDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
-      onClick={onClose}
-      data-testid="member-edit-dialog"
+    <Modal
+      label={`Edit ${member.name}`}
+      onClose={onClose}
+      testId="member-edit-dialog"
+      className="w-full max-w-lg"
     >
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
         aria-label={`Edit ${member.name}`}
         className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-lg"
       >
@@ -242,6 +239,6 @@ export function MemberEditDialog({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

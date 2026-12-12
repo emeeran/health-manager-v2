@@ -9,12 +9,14 @@ import { deleteRecord } from "../lib/api/records";
 import { recordTypeMeta } from "../lib/record-types";
 import type { HealthRecord } from "../lib/types/record";
 import { errorMessage } from "../lib/utils";
+import { useConfirm } from "../components/shared/confirm-dialog";
 
 export default function RecordDetail() {
   const { memberId = "", recordId = "" } = useParams();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  const confirm = useConfirm();
   const {
     data: record,
     error,
@@ -26,8 +28,12 @@ export default function RecordDetail() {
 
   async function handleDelete() {
     if (!record) return;
-    if (!window.confirm("Delete this record? Its attachments go with it."))
-      return;
+    const ok = await confirm({
+      title: "Delete this record?",
+      message: "Its attachments go with it.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
     setDeleting(true);
     setDeleteError(false);
     try {

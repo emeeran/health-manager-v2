@@ -30,6 +30,7 @@ import {
   type ConditionUpdateInput,
 } from "../../lib/types/condition";
 import { INPUT_CLASS, errorMessage, todayIso } from "../../lib/utils";
+import { useConfirm } from "../shared/confirm-dialog";
 
 /**
  * Conditions tab — the member's problem list: condition episodes CRUD with
@@ -259,6 +260,7 @@ function ConditionCard({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const confirm = useConfirm();
   async function run(action: () => Promise<unknown>, fallback: string) {
     setError(null);
     setBusy(true);
@@ -285,13 +287,12 @@ function ConditionCard({
   }
 
   async function handleDelete() {
-    if (
-      !window.confirm(
-        `Delete condition "${condition.name}"? Linked records and medications are kept.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: `Delete condition "${condition.name}"?`,
+      message: "Linked records and medications are kept and unlinked.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
     await run(() => deleteCondition(memberId, condition.id), "Delete failed.");
   }
 
